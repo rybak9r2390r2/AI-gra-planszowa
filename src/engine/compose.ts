@@ -1,3 +1,4 @@
+import { cloneJson } from "./clone.ts";
 import type { GameManifest, RulePatch } from "./types.ts";
 
 /**
@@ -6,7 +7,7 @@ import type { GameManifest, RulePatch } from "./types.ts";
  * Błędy konfiguracji (zły target, kolizja exclusive_group, nieznany wiersz) rzucają wyjątek.
  */
 export function composeManifest(base: GameManifest, patches: RulePatch[]): GameManifest {
-  const result: GameManifest = structuredClone(base);
+  const result: GameManifest = cloneJson(base);
 
   const seenGroups = new Map<string, string>();
   for (const patch of patches) {
@@ -40,7 +41,7 @@ export function composeManifest(base: GameManifest, patches: RulePatch[]): GameM
     for (const id of ops.remove_row ?? []) result.rows.splice(indexOf(id), 1);
 
     for (const { row_id, row } of ops.replace_row ?? []) {
-      result.rows[indexOf(row_id)] = structuredClone(row);
+      result.rows[indexOf(row_id)] = cloneJson(row);
     }
 
     for (const { after_row_id, row } of ops.add_rows ?? []) {
@@ -48,18 +49,18 @@ export function composeManifest(base: GameManifest, patches: RulePatch[]): GameM
         throw new Error(`Nakładka ${patch.patch_id}: wiersz „${row.id}” już istnieje.`);
       }
       const at = after_row_id === null ? result.rows.length : indexOf(after_row_id) + 1;
-      result.rows.splice(at, 0, structuredClone(row));
+      result.rows.splice(at, 0, cloneJson(row));
     }
 
-    if (ops.modify_rules) Object.assign(result.rules, structuredClone(ops.modify_rules));
+    if (ops.modify_rules) Object.assign(result.rules, cloneJson(ops.modify_rules));
 
     if (ops.modify_meta) {
       const { players, ...rest } = ops.modify_meta;
-      Object.assign(result.meta, structuredClone(rest));
+      Object.assign(result.meta, cloneJson(rest));
       if (players) Object.assign(result.meta.players, players);
     }
 
-    if (ops.solo_config) result.solo_config = structuredClone(ops.solo_config);
+    if (ops.solo_config) result.solo_config = cloneJson(ops.solo_config);
   }
   return result;
 }

@@ -1,0 +1,13 @@
+{
+  "//": "Kompilacja aplikacji do czystych modułów ES w dist/js (serwowane statycznie, bez bundlera).",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist/js",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "sourceMap": false,
+    "removeComments": false
+  },
+  "include": ["src/engine", "src/games", "src/app"]
+}

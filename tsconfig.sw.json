@@ -1,0 +1,11 @@
+{
+  "//": "Service Worker: klasyczny skrypt (bez importów), lib WebWorker, wynik w dist/sw.js.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src/sw",
+    "outDir": "dist",
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "include": ["src/sw"]
+}

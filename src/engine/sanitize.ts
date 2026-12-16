@@ -1,3 +1,4 @@
+import { cloneJson } from "./clone.ts";
 import { MODULE_NAMES } from "./types.ts";
 import type { GameManifest, ModuleName, Row } from "./types.ts";
 
@@ -13,7 +14,7 @@ export interface SanitizeResult {
  */
 export function sanitizeManifest(input: unknown): SanitizeResult {
   if (!input || typeof input !== "object") throw new Error("Manifest musi być obiektem.");
-  const raw = structuredClone(input) as any;
+  const raw = cloneJson(input) as any;
   const warnings: string[] = [];
 
   const meta = raw.meta ?? {};
