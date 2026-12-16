@@ -1,5 +1,7 @@
 # Uniwersalny Kalkulator Punktów do Gier Planszowych
 
+**Aplikacja:** https://rybak9r2390r2.github.io/AI-gra-planszowa/ (po pierwszej publikacji z `main`)
+
 Deterministyczny silnik reguł (Feature-Flag Rule Engine) + AI jako jednorazowy konfigurator instrukcji.
 Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
 
@@ -21,7 +23,13 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
 | `npm run serve` | statyczny serwer `dist/` pod `http://127.0.0.1:8765` |
 
-`dist/` można wrzucić na dowolny hosting statyczny (np. GitHub Pages). Wszystkie ścieżki są względne.
+`dist/` można wrzucić na dowolny hosting statyczny. Wszystkie ścieżki są względne, więc aplikacja działa także w podkatalogu; `npm run check:paths` pilnuje tego po budowaniu.
+
+## Publikacja (GitHub Pages)
+
+Workflow `.github/workflows/pages.yml` przy każdym pushu do `main`: instaluje tylko kompilator TypeScript i typy Node (bez zależności runtime), sprawdza typy, uruchamia testy, buduje `dist/`, sprawdza ścieżki i publikuje.
+
+Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Na telefonie otwórz adres aplikacji i wybierz „Dodaj do ekranu głównego” (Android: „Zainstaluj aplikację”). Nowa wersja nie przeładowuje strony sama: przycisk „Aktualizuj” pojawia się poza aktywną partią.
 
 ## Architektura
 
