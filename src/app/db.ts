@@ -8,7 +8,7 @@ import type { MatchRecord } from "./match.ts";
 const DB_NAME = "kalkulator-punktow";
 const DB_VERSION = 1;
 /** Podnieś, gdy zmieniają się szablony startowe: zaktualizuje rekordy pochodzące z pakietu. */
-export const STARTER_PACK_VERSION = 4;
+export const STARTER_PACK_VERSION = 5;
 
 export type Origin = "starter" | "user";
 export interface ManifestRecord {
@@ -32,6 +32,8 @@ export interface Settings {
   wake_lock: boolean;
   theme: "dark" | "light";
   starter_pack_version: number;
+  /** Asystent Rozgrywki: „Uczę się zasad” (kroki przy akcjach) albo „Znam zasady” (same przyciski). */
+  assistant_learning: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   view_mode: "step",
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wake_lock: true,
   theme: "dark",
   starter_pack_version: 0,
+  assistant_learning: true,
 };
 
 /** Ustawienia AI trzymane w osobnym rekordzie tabeli settings, żeby łatwo je wykluczyć z eksportu. */

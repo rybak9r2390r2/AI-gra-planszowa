@@ -69,7 +69,15 @@ export interface FlowRounds {
   first_player_rule: "rotate_clockwise" | "manual_pick" | "fixed";
   /** Ile akcji gracz wykonuje w jednej turze, zanim tura przejdzie dalej (domyślnie 1). */
   actions_per_turn?: number;
+  /**
+   * Gry bez stałej liczby rund: pytanie przy zamykaniu rundy, czy gra się kończy
+   * (np. Azul: „Ktoś ukończył poziomy rząd muru?”). Brak = tekst domyślny w UI.
+   */
+  end_game_question?: string;
 }
+
+/** Najdłuższe pytanie o koniec gry (po przycięciu). */
+export const END_GAME_QUESTION_MAX = 120;
 
 export interface FlowCard {
   name: string;

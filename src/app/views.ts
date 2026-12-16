@@ -6,6 +6,7 @@ import type { Editor } from "./controls.ts";
 import { h } from "./dom.ts";
 import { fmtPoints, playersLabel, summarize } from "./format.ts";
 import * as M from "./match.ts";
+import { resumeHref } from "./flowController.ts";
 
 const MANUAL_STEP: Pick<Row, "id" | "label" | "hint"> = {
   id: MANUAL_ROW_ID,
@@ -13,7 +14,7 @@ const MANUAL_STEP: Pick<Row, "id" | "label" | "hint"> = {
   hint: "Efekty specjalne i nietypowe karty: dodatnie lub ujemne punkty z notatką.",
 };
 
-function header(app: App, title: string, back?: string, extra?: Node | null): HTMLElement {
+export function header(app: App, title: string, back?: string, extra?: Node | null): HTMLElement {
   return h(
     "header",
     { class: "topbar" },
@@ -44,8 +45,8 @@ export function homeView(app: App): HTMLElement {
           active.map((m) =>
             h(
               "a",
-              { class: "card link", href: `#/play/${m.match_id}`, "data-testid": "resume" },
-              h("b", null, m.game_title),
+              { class: "card link", href: resumeHref(m), "data-testid": "resume" },
+              h("b", null, m.game_title, M.hasAssistant(m) ? h("span", { class: "muted small" }, " · 🧭 Asystent") : null),
               h("span", { class: "muted" }, ` · ${m.players.map((p) => p.name).join(", ")}`),
               h("div", { class: "muted small" }, `Wznów · ${new Date(m.updated_at).toLocaleString("pl-PL")}`),
             ),
@@ -279,7 +280,12 @@ export function setupView(app: App): HTMLElement {
     h(
       "div",
       { class: "sticky-actions" },
-      h("button", { type: "button", class: "btn accent wide", "data-testid": "start", disabled: !composed, onclick: () => app.startMatch() }, "▶ Rozpocznij partię"),
+      composed?.flow
+        ? [
+            h("button", { type: "button", class: "btn", "data-testid": "start", onclick: () => app.startMatch(false) }, "Tylko policz punkty"),
+            h("button", { type: "button", class: "btn accent wide", "data-testid": "start-assistant", onclick: () => app.startMatch(true) }, "🧭 Zagraj z Asystentem"),
+          ]
+        : h("button", { type: "button", class: "btn accent wide", "data-testid": "start", disabled: !composed, onclick: () => app.startMatch(false) }, "▶ Rozpocznij partię"),
     ),
   );
 }
@@ -329,6 +335,9 @@ export function playView(app: App): HTMLElement {
     { class: `page play ${mode}` },
     header(app, rec.game_title, "#/", viewSwitch),
     rec.patch_titles.length ? h("div", { class: "muted small" }, rec.patch_titles.join(" · ")) : null,
+    rec.status === "active" && resumeHref(rec).startsWith("#/assist/")
+      ? h("a", { class: "btn small back-assistant", href: `#/assist/${rec.match_id}`, "data-testid": "back-to-assistant" }, "🧭 Wróć do Asystenta")
+      : null,
     res.warnings.map((w) => h("p", { class: "warning", role: "status" }, "⚠️ ", w)),
     mode === "step" ? stepBody(app, rows) : tableBody(app, rows, showTotals),
     mode === "step" && showTotals

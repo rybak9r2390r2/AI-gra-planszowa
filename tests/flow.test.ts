@@ -4,6 +4,7 @@ import {
   composeManifest,
   dispatchFlow,
   EMPTY_PERSISTED,
+  END_GAME_QUESTION_MAX,
   exportFlowToScoreSheet,
   initFlow,
   replayFlow,
@@ -429,6 +430,28 @@ describe("sanityzacja i nakładki flow", () => {
     const fast = composeManifest(T.azul, [patch({ modify_rounds: { first_player_rule: "rotate_clockwise" } })]);
     assert.equal(fast.flow!.rounds.first_player_rule, "rotate_clockwise");
     assert.equal(fast.flow!.rounds.mode, "manual_end");
+  });
+  it("end_game_question: przycięcie spacji, limit długości, puste pole znika, zmiana nakładką", () => {
+    const w: string[] = [];
+    const base = { turn_actions: [{ label: "A" }] };
+    assert.equal(sanitizeFlow({ ...base, rounds: { end_game_question: "  Ktoś   skończył\nrząd?  " } }, w)!.rounds.end_game_question, "Ktoś skończył rząd?");
+    assert.equal("end_game_question" in sanitizeFlow({ ...base, rounds: { end_game_question: "   " } })!.rounds, false);
+    assert.equal("end_game_question" in sanitizeFlow({ ...base, rounds: { end_game_question: 42 } })!.rounds, false);
+    const long = sanitizeFlow({ ...base, rounds: { end_game_question: "x".repeat(300) } }, w)!.rounds.end_game_question!;
+    assert.equal(long.length, END_GAME_QUESTION_MAX);
+    assert.ok(w.some((x) => /przycięto/.test(x)));
+    assert.equal(azulFlow.rounds.end_game_question, "Ktoś ukończył poziomy rząd muru?");
+    const p = sanitizeFlowPatch({ modify_rounds: { end_game_question: " Koniec? " } })!;
+    assert.deepEqual(p.modify_rounds, { end_game_question: "Koniec?" });
+    const m = composeManifest(T.azul, [{ patch_id: "q", target_game_id: "azul", type: "variant", title: "Q", priority: 10, exclusive_group: null, operations: { flow: p } }]);
+    assert.equal(m.flow!.rounds.end_game_question, "Koniec?");
+  });
+  it("end_game_question przy stałej liczbie rund: ostrzeżenie walidatora (pytanie się nie pokaże)", () => {
+    const withCount = { ...wingspanFlow, rounds: { ...wingspanFlow.rounds, end_game_question: "Koniec?" } };
+    const v = validateFlow(withCount, T.wingspanBase);
+    assert.deepEqual(v.errors, []);
+    assert.ok(v.warnings.some((x) => /end_game_question/.test(x)));
+    assert.ok(!validateFlow(azulFlow, T.azul).warnings.some((x) => /end_game_question/.test(x)));
   });
 });
 

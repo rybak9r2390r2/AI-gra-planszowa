@@ -24,6 +24,10 @@ import { initialBuffer } from "./controls.ts";
 import { clear, h } from "./dom.ts";
 import * as M from "./match.ts";
 import { homeView, playView, resultsView, setupView } from "./views.ts";
+import { ask, choose } from "./dialog.ts";
+import * as FC from "./flowController.ts";
+import { flowView } from "./flowView.ts";
+import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
   | { name: "home" }
@@ -37,6 +41,7 @@ type Route =
   | { name: "stats" }
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
+  | { name: "assist"; matchId: string }
   | { name: "results"; matchId: string };
 
 interface SetupState {
@@ -104,7 +109,22 @@ interface Ui {
   stats: { filter: StatsFilter; data: Stats | null };
   voice: VoiceUi;
   podium: { url: string; blob: Blob; name: string } | null;
+  flow: FlowUi;
 }
+
+/** Stan ekranu Asystenta, który nie jest zdarzeniem gry (odhaczone punkty list, otwarte panele). */
+export interface FlowUi {
+  matchId: string;
+  /** Odhaczone punkty checklist (tylko pomoc wzrokowa, nie blokują gry). */
+  checks: string[];
+  /** Tryb ręczny: panel zamykania rundy otwarty. */
+  closing: boolean;
+  /** Tury jednoczesne: wybrany gracz. */
+  actor: string | null;
+  varsOpen: boolean;
+}
+
+const freshFlowUi = (matchId = ""): FlowUi => ({ matchId, checks: [], closing: false, actor: null, varsOpen: false });
 
 export interface VoiceUi {
   supported: boolean;
@@ -137,6 +157,7 @@ export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (parts[0] === "new" && parts[1]) return { name: "setup", gameId: parts[1] };
   if (parts[0] === "play" && parts[1]) return { name: "play", matchId: parts[1] };
+  if (parts[0] === "assist" && parts[1]) return { name: "assist", matchId: parts[1] };
   if (parts[0] === "results" && parts[1]) return { name: "results", matchId: parts[1] };
   if (parts[0] === "game" && parts[1]) return { name: "manage", gameId: parts[1] };
   if (parts[0] === "ai" && parts[1] === "new") return { name: "import", baseId: null };
@@ -156,7 +177,9 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi() };
+  /** Stan Asystenta bieżącej partii (wyliczony z listy zdarzeń). */
+  flow: { state: FlowState; skipped: number[] } | null = null;
   private stopListening: (() => void) | null = null;
   aiSettings: AiSettings = { ...DEFAULT_AI_SETTINGS };
   private aiAbort: AbortController | null = null;
@@ -181,7 +204,7 @@ export class App {
   }
 
   inActiveMatch(): boolean {
-    return (this.route.name === "play" || this.route.name === "results") && this.match?.status === "active";
+    return (this.route.name === "play" || this.route.name === "assist" || this.route.name === "results") && this.match?.status === "active";
   }
 
   // ---------- routing ----------
@@ -233,10 +256,16 @@ export class App {
           location.hash = "#/";
           return;
         }
+        if (route.name === "assist" && !M.hasAssistant(m)) {
+          location.replace(`#/play/${m.match_id}`);
+          return;
+        }
         if (prevMatch !== m.match_id) this.ui.step = 0;
+        if (this.ui.flow.matchId !== m.match_id) this.ui.flow = freshFlowUi(m.match_id);
         this.cancelVoice(false);
         this.clearPodium();
         this.match = m;
+        this.flow = M.flowStateOf(m);
         if (route.name === "results") this.matches = await this.db.listMatches();
         this.recalc();
         this.ui.tieOpen = route.name === "results" && m.status === "active" && !!this.result?.needs_tie_breaker;
@@ -317,6 +346,10 @@ export class App {
       case "play":
         view = playView(this);
         break;
+      case "assist":
+        if (!this.flow) return;
+        view = flowView(this);
+        break;
       case "results":
         view = resultsView(this);
         break;
@@ -394,12 +427,12 @@ export class App {
     this.render();
   }
 
-  async startMatch(): Promise<void> {
+  async startMatch(assistant = false): Promise<void> {
     const st = this.ui.setup!;
     const players = st.players.map((p) => ({ id: p.id, name: p.name.trim(), role: "human" as const }));
     let rec: M.MatchRecord;
     try {
-      rec = M.createMatch(st.game, st.selected, st.patches, players);
+      rec = M.createMatch(st.game, st.selected, st.patches, players, new Date(), { assistant });
     } catch (e) {
       st.error = (e as Error).message;
       this.render();
@@ -407,7 +440,82 @@ export class App {
     }
     await this.db.saveMatch(rec);
     await this.db.rememberPlayers(players.map((p) => p.name));
+    location.hash = M.hasAssistant(rec) ? `#/assist/${rec.match_id}` : `#/play/${rec.match_id}`;
+  }
+
+  // ---------- Asystent Rozgrywki ----------
+
+  /** Jedna szyna zdarzeń ekranu Asystenta: zapis od razu, odrzucone zdarzenie = komunikat. */
+  flowEvent(event: FlowEvent): boolean {
+    if (!this.match || this.match.status !== "active" || !this.flow) return false;
+    const { rec, result } = M.flowDispatch(this.match, event, this.flow.state);
+    if (!result.ok) {
+      this.toast(result.error.message);
+      return false;
+    }
+    this.match = rec;
+    this.flow = { state: result.state, skipped: this.flow.skipped };
+    if (result.state.phase !== "playing") this.ui.flow.closing = false;
+    this.recalc();
+    this.persist(rec);
+    this.render();
+    return true;
+  }
+
+  /** Zamknięcie rundy: pytanie o koniec gry (bez stałej liczby rund) i wybór 1. gracza (manual_pick). */
+  async closeRound(): Promise<void> {
+    if (!this.match || !this.flow) return;
+    const spec = this.match.manifest_snapshot.flow!;
+    const plan = FC.endRoundPlan(spec, this.flow.state);
+    let last = false;
+    if (plan.askLast) {
+      const answer = await choose({
+        title: `Koniec rundy ${this.flow.state.round}`,
+        message: plan.question,
+        options: [
+          { label: "Tak, koniec gry", value: true, tone: "accent" },
+          { label: "Nie, następna runda", value: false },
+        ],
+      });
+      if (answer === null) return;
+      last = answer;
+    }
+    let next: string | undefined;
+    if (!last && plan.pickFirst) {
+      const pick = await choose({
+        title: "Kto zaczyna następną rundę?",
+        options: this.match.players.map((p) => ({ label: p.name, value: p.id })),
+      });
+      if (pick === null) return;
+      next = pick;
+    }
+    // Panel zamykania rundy znika razem z rundą (w trybie ręcznym faza zostaje „playing”).
+    this.ui.flow.closing = false;
+    if (!this.flowEvent(FC.endRoundEvent(last, next))) {
+      this.ui.flow.closing = true;
+      this.render();
+    }
+  }
+
+  /** Koniec gry w Asystencie: wartości trafiają do arkusza, gdzie gracze dopisują resztę punktów. */
+  async finishFlow(): Promise<void> {
+    if (!this.flowEvent({ type: "FINISH_GAME" })) return;
+    await this.flowToSheet(true);
+  }
+
+  /** „Arkusz punktów” w dowolnej chwili: wypełnia wiersze powiązane ze zmiennymi, Asystent czeka na powrót. */
+  async flowToSheet(final = false): Promise<void> {
+    const rec = this.match;
+    if (!rec) return;
+    if (rec.status === "active" && M.hasAssistant(rec)) {
+      const next = M.applyFlowToScoreSheet(rec, this.flow?.state);
+      this.match = next;
+      this.persist(next);
+    }
+    await this.saving;
+    this.ui.step = 0;
     location.hash = `#/play/${rec.match_id}`;
+    if (rec.status === "active") this.toast(final ? "Wartości z Asystenta są w arkuszu. Dopisz pozostałe punkty." : "Arkusz uzupełniony wartościami z Asystenta.");
   }
 
   async finishMatch(): Promise<void> {
@@ -429,7 +537,7 @@ export class App {
   }
 
   async deleteMatch(): Promise<void> {
-    if (!this.match || !confirm("Usunąć tę partię z historii? Tej operacji nie można cofnąć.")) return;
+    if (!this.match || !(await ask("Usunąć tę partię z historii? Tej operacji nie można cofnąć.", { title: "Usuń partię", okLabel: "Usuń", danger: true }))) return;
     await this.db.deleteMatch(this.match.match_id);
     location.hash = "#/";
   }
@@ -855,7 +963,7 @@ export class App {
     const msg = restore
       ? "Przywrócić oryginalny szablon z pakietu? Twoje zmiany w szablonie zostaną utracone (historia partii zostaje)."
       : "Usunąć tę grę i jej własne nakładki z biblioteki? Historia rozegranych partii zostaje.";
-    if (!confirm(msg)) return;
+    if (!(await ask(msg, restore ? { title: "Przywróć oryginał", okLabel: "Przywróć" } : { title: "Usuń grę", okLabel: "Usuń", danger: true }))) return;
     const r = await this.db.deleteGame(id);
     if (r === "restored") {
       this.toast("Przywrócono oryginał.");
@@ -867,7 +975,10 @@ export class App {
   }
 
   async deletePatch(id: string, restore: boolean): Promise<void> {
-    if (!confirm(restore ? "Przywrócić oryginalną nakładkę z pakietu?" : "Usunąć tę nakładkę?")) return;
+    const ok = restore
+      ? await ask("Przywrócić oryginalną nakładkę z pakietu?", { title: "Przywróć oryginał", okLabel: "Przywróć" })
+      : await ask("Usunąć tę nakładkę?", { title: "Usuń nakładkę", okLabel: "Usuń", danger: true });
+    if (!ok) return;
     await this.db.deletePatch(id);
     this.toast(restore ? "Przywrócono oryginał." : "Usunięto nakładkę.");
     await this.navigate();
@@ -946,7 +1057,7 @@ export class App {
   }
 
   async forgetApiKey(): Promise<void> {
-    if (!confirm("Usunąć klucz API z tego urządzenia?")) return;
+    if (!(await ask("Usunąć klucz API z tego urządzenia?", { title: "Klucz API", okLabel: "Usuń", danger: true }))) return;
     await this.saveAiSettings({ ...this.aiSettings, gemini_api_key: "" });
     this.toast("Klucz usunięty.");
   }
@@ -1008,7 +1119,7 @@ export class App {
   }
 
   async discardDraft(): Promise<void> {
-    if (!confirm("Odrzucić zmiany?")) return;
+    if (!(await ask("Odrzucić zmiany?", { title: "Odrzuć szkic", okLabel: "Odrzuć", danger: true }))) return;
     const d = this.ui.draft;
     this.ui.draft = null;
     await this.db.saveDraft(null);
@@ -1029,7 +1140,7 @@ export class App {
     const notes: string[] = [];
     if (fin.kind === "game") {
       gameId = fin.manifest.meta.game_id;
-      if (!d.editing_id && (await this.db.hasGame(gameId)) && !confirm(`Gra „${gameId}” jest już w bibliotece. Zastąpić ją?`)) return;
+      if (!d.editing_id && (await this.db.hasGame(gameId)) && !(await ask(`Gra „${gameId}” jest już w bibliotece. Zastąpić ją?`, { title: "Zastąp grę", okLabel: "Zastąp" }))) return;
       if (d.editing_id && d.editing_id !== gameId) {
         this.ui.reviewError = "Identyfikator edytowanej gry nie może się zmienić.";
         return this.render();
@@ -1045,7 +1156,7 @@ export class App {
       }
     } else {
       gameId = fin.patch.target_game_id;
-      if (!d.editing_id && (await this.db.hasPatch(fin.patch.patch_id)) && !confirm(`Nakładka „${fin.patch.patch_id}” już istnieje. Zastąpić ją?`)) return;
+      if (!d.editing_id && (await this.db.hasPatch(fin.patch.patch_id)) && !(await ask(`Nakładka „${fin.patch.patch_id}” już istnieje. Zastąpić ją?`, { title: "Zastąp nakładkę", okLabel: "Zastąp" }))) return;
       await this.db.savePatch(fin.patch);
     }
     this.ui.draft = null;

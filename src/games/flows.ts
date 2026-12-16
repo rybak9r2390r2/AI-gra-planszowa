@@ -122,7 +122,12 @@ export const azulFlow: GameFlowSpec = {
     { id: "kafelki", label: "Na każdy warsztat 4 losowe kafelki z worka", kind: "checklist" },
     { id: "znacznik", label: "Znacznik 1. gracza na środek stołu", kind: "checklist" },
   ],
-  rounds: { mode: "manual_end", turn_order: "sequential", first_player_rule: "manual_pick" },
+  rounds: {
+    mode: "manual_end",
+    turn_order: "sequential",
+    first_player_rule: "manual_pick",
+    end_game_question: "Ktoś ukończył poziomy rząd muru?",
+  },
   turn_actions: [
     {
       id: "wez_kafelki",
