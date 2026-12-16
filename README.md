@@ -1,6 +1,6 @@
 # Uniwersalny Kalkulator Punktów do Gier Planszowych
 
-**Aplikacja:** https://rybak9r2390r2.github.io/AI-gra-planszowa/ (po pierwszej publikacji z `main`)
+**Aplikacja:** https://rybak9r2390r2.github.io/AI-gra-planszowa/
 
 Deterministyczny silnik reguł (Feature-Flag Rule Engine) + AI jako jednorazowy konfigurator instrukcji.
 Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
@@ -18,7 +18,8 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 215 testów (silnik, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy) |
+| `npm test` | `node:test`: 224 testy (silnik, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
+| `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
 | `npm run serve` | statyczny serwer `dist/` pod `http://127.0.0.1:8765` |
@@ -71,6 +72,14 @@ Partia zapisuje `manifest_snapshot` od startu, więc edycja szablonu nie zmienia
 - **Statystyki**: zakończone partie, filtr po grze i graczu; partie, zwycięstwa (remis o 1. miejsce = zwycięstwo każdego; partie solo się nie liczą), średnie, rekordy.
 - **Dyktowanie**: przycisk 🎤 tylko przy dostępnym `SpeechRecognition` / `webkitSpeechRecognition`. Lokalny parser fraz („Ania 14”, „ptaki 38”, „dla Ani jaja dwanaście”, „Bartek najdłuższa trasa tak”), liczby słownie do 999, odmiana imion. Żółty pasek podglądu z wynikiem punktowym; bez „Zatwierdź” nic się nie zapisuje.
 - **Oszczędny tryb Gemini** (domyślnie włączony): Gemini 2.x dostaje `thinkingBudget: 0` (Pro: 128), a Gemini 3+ i aliasy `*-latest` dostają `thinkingLevel: "minimal"`, potem `"low"`, potem bez ustawienia, gdy model odrzuci wartość. Działające ustawienie jest zapamiętywane per model.
+
+## Telefony (iOS / Android)
+
+- **Ikony**: `apple-touch-icon.png` 180×180 dla iOS (Safari ignoruje SVG) oraz PNG 192 i 512 (także `maskable`) w manifeście. Generuje je `npm run icons`; test pilnuje, żeby pliki w `public/` zgadzały się z generatorem.
+- **Komunikaty** są w osobnym kontenerze `#toast-root`, więc ich pojawienie się i zniknięcie nie przerysowuje widoku i nie zamyka klawiatury.
+- **Zdarzenia w tle** (nowa wersja, gotowość offline, tekst mowy na żywo) nie przerysowują ekranu, gdy gracz pisze: czekają do opuszczenia pola. Gdy przerysowanie jednak nastąpi, aplikacja przywraca fokus i kursor.
+- **IndexedDB**: w transakcjach zapisu nie ma `await` (Safari/WebKit zamyka nieaktywną transakcję). Pilnuje tego test statyczny oraz atrapa IndexedDB w trybie restrykcyjnym (`tests/fake-idb.ts`).
+- **Aktualizacje**: po powrocie do aplikacji (poza partią) sprawdzana jest nowa wersja, najwyżej raz na 15 minut.
 
 ## Testy w przeglądarce
 

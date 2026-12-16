@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.engine.json && tsc -p tsconfig.sw.json --noEmit",
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
-    "check:paths": "node scripts/check-paths.mjs"
+    "check:paths": "node scripts/check-paths.mjs",
+    "icons": "node scripts/icons.mjs"
   }
 }

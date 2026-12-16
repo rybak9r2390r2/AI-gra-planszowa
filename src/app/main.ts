@@ -116,6 +116,21 @@ export interface VoiceUi {
   error: string;
 }
 
+interface FocusSnapshot {
+  route: string;
+  key: string;
+  nth: number;
+  value: string;
+  start: number | null;
+  end: number | null;
+}
+
+/** Cechy pola, po których odnajdujemy je po przerysowaniu (bez polegania na samej kolejności w DOM). */
+export function fieldKey(el: { tagName: string; getAttribute(n: string): string | null }): string {
+  const attr = (n: string) => el.getAttribute(n) ?? "";
+  return [el.tagName, attr("type"), attr("data-testid"), attr("data-param"), attr("aria-label"), attr("placeholder")].join("|");
+}
+
 export function parseRoute(hash: string): Route {
   const incoming = /^#\/?import=([A-Za-z0-9_-]+)/.exec(hash);
   if (incoming) return { name: "incoming", payload: incoming[1] };
@@ -152,11 +167,15 @@ export class App {
   private replay: { gameId: string; selected: string[]; names: string[] } | null = null;
 
   private root: HTMLElement;
+  private toastRoot: HTMLElement | null = null;
+  private swReg: ServiceWorkerRegistration | null = null;
+  private lastUpdateCheck = 0;
   private db: Db;
   settings: Settings;
 
   constructor(root: HTMLElement, db: Db, settings: Settings) {
     this.root = root;
+    this.toastRoot = typeof document !== "undefined" ? document.getElementById("toast-root") : null;
     this.db = db;
     this.settings = settings;
   }
@@ -257,7 +276,32 @@ export class App {
     this.gate.request();
   }
 
+  private drawing = false;
+  private redrawRequested = false;
+
+  /**
+   * Usunięcie pola z niezatwierdzonym tekstem odpala „change” w trakcie czyszczenia widoku;
+   * jego obsługa może poprosić o kolejne rysowanie. Takie prośby czekają do końca bieżącego.
+   */
   private draw(): void {
+    if (this.drawing) {
+      this.redrawRequested = true;
+      return;
+    }
+    this.drawing = true;
+    try {
+      this.drawNow();
+    } finally {
+      this.drawing = false;
+    }
+    if (this.redrawRequested) {
+      this.redrawRequested = false;
+      this.draw();
+    }
+  }
+
+  private drawNow(): void {
+    const focus = this.captureFocus();
     document.documentElement.dataset.theme = this.settings.theme;
     const scrollY = window.scrollY;
     clear(this.root);
@@ -300,7 +344,7 @@ export class App {
         break;
     }
     this.root.appendChild(view);
-    if (this.ui.toast) this.root.appendChild(h("div", { class: "toast", role: "status", "data-testid": "toast" }, this.ui.toast));
+    this.restoreFocus(focus);
     window.scrollTo(0, scrollY);
   }
 
@@ -397,14 +441,83 @@ export class App {
     await this.db.saveSettings(s);
   }
 
+  /** Komunikat w osobnym kontenerze (#toast-root): pojawienie się i zniknięcie nie przerysowuje widoku. */
   toast(msg: string): void {
     this.ui.toast = msg;
+    this.drawToast();
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.ui.toast = "";
-      this.render();
+      this.toastTimer = null;
+      this.drawToast();
     }, 3500);
-    this.render();
+  }
+
+  private drawToast(): void {
+    const root = this.toastRoot;
+    if (!root) return;
+    clear(root);
+    if (this.ui.toast) root.appendChild(h("div", { class: "toast", role: "status", "data-testid": "toast" }, this.ui.toast));
+  }
+
+  // ---------- ochrona pola tekstowego przed przerysowaniem ----------
+
+  private textFieldFocused(): HTMLInputElement | HTMLTextAreaElement | null {
+    const el = document.activeElement;
+    if (!el || !this.root.contains(el)) return null;
+    if (el instanceof HTMLTextAreaElement) return el;
+    if (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "file", "range"].includes(el.type)) return el;
+    return null;
+  }
+
+  /**
+   * Odświeżenie wywołane zdarzeniem w tle (Service Worker, mowa), a nie działaniem gracza:
+   * gdy gracz pisze w polu tekstowym, czeka do opuszczenia pola, żeby nie zamknąć klawiatury.
+   */
+  renderWhenIdle(): void {
+    const field = this.textFieldFocused();
+    if (!field) return this.render();
+    if (this.idleRenderPending) return;
+    this.idleRenderPending = true;
+    field.addEventListener(
+      "blur",
+      () => {
+        // Po zdarzeniu change (zatwierdzenie pola) i ewentualnym własnym odświeżeniu widoku.
+        setTimeout(() => {
+          this.idleRenderPending = false;
+          this.renderWhenIdle();
+        }, 0);
+      },
+      { once: true },
+    );
+  }
+
+  private idleRenderPending = false;
+
+  /**
+   * Siatka bezpieczeństwa: gdy widok się przerysuje, a pole ma tę samą wartość co przed
+   * przerysowaniem, wraca do niego fokus i kursor. Wartości nie nadpisujemy: jeśli aplikacja
+   * celowo zmieniła pole (np. po zapisie klucza), wygrywa nowy stan. Pola haseł pomijamy.
+   */
+  private captureFocus(): FocusSnapshot | null {
+    const el = this.textFieldFocused();
+    if (!el || (el instanceof HTMLInputElement && el.type === "password")) return null;
+    const key = fieldKey(el);
+    const same = [...this.root.querySelectorAll<HTMLElement>("input, textarea")].filter((x) => fieldKey(x) === key);
+    return { route: location.hash, key, nth: same.indexOf(el), value: el.value, start: el.selectionStart, end: el.selectionEnd };
+  }
+
+  private restoreFocus(f: FocusSnapshot | null): void {
+    // Tylko ten sam ekran i to samo pole (po rodzaju, etykiecie i kolejności wśród identycznych pól).
+    if (!f || f.nth < 0 || f.route !== location.hash) return;
+    const el = [...this.root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].filter((x) => fieldKey(x) === f.key)[f.nth];
+    if (!el || el.value !== f.value) return;
+    el.focus({ preventScroll: true });
+    try {
+      if (f.start !== null && f.end !== null) el.setSelectionRange(f.start, f.end);
+    } catch {
+      // Pola typu number/email nie obsługują zaznaczenia.
+    }
   }
 
   // ---------- pliki i schowek ----------
@@ -569,7 +682,7 @@ export class App {
     }
     const { added, overwritten, skipped } = res.summary;
     this.ui.importer = null;
-    this.ui.toast = `Zaimportowano: ${added} nowych, ${overwritten} nadpisanych, ${skipped} pominiętych.${res.orphans.length ? ` Bez gry bazowej: ${res.orphans.join(", ")}.` : ""}`;
+    this.toast(`Zaimportowano: ${added} nowych, ${overwritten} nadpisanych, ${skipped} pominiętych.${res.orphans.length ? ` Bez gry bazowej: ${res.orphans.join(", ")}.` : ""}`);
     const single = res.games.length === 1 && st.bundle.kind === "game" ? res.games[0].meta.game_id : null;
     location.hash = single ? `#/game/${encodeURIComponent(single)}` : "#/";
   }
@@ -641,7 +754,9 @@ export class App {
     this.stopListening = listenOnce({
       interim: (t) => {
         v.heard = t;
-        this.render();
+        const live = document.querySelector("[data-voice-live]");
+        if (live) live.textContent = t;
+        else this.renderWhenIdle();
       },
       final: (alts) => this.handleUtterance(alts),
       error: (msg) => {
@@ -745,7 +860,7 @@ export class App {
       this.toast("Przywrócono oryginał.");
       await this.navigate();
     } else {
-      this.ui.toast = "Usunięto grę.";
+      this.toast("Usunięto grę.");
       location.hash = "#/";
     }
   }
@@ -823,8 +938,9 @@ export class App {
   async saveApiKey(): Promise<void> {
     const key = this.ui.ai.keyInput.trim();
     if (!key) return this.toast("Wpisz klucz API.");
-    await this.saveAiSettings({ ...this.aiSettings, gemini_api_key: key });
+    // Najpierw czyścimy wpisany tekst, potem odświeżamy: pole pokaże zamaskowany klucz („••••1234”).
     this.ui.ai.keyInput = "";
+    await this.saveAiSettings({ ...this.aiSettings, gemini_api_key: key });
     this.toast("Klucz zapisany na tym urządzeniu.");
   }
 
@@ -841,6 +957,7 @@ export class App {
   async checkGemini(): Promise<void> {
     try {
       this.ui.ai.models = await this.provider().listModels();
+      this.render();
       this.toast(`Klucz działa. Dostępne modele: ${this.ui.ai.models.length}.`);
     } catch (e) {
       this.ui.ai.error = (e as Error).message;
@@ -932,7 +1049,7 @@ export class App {
     }
     this.ui.draft = null;
     await this.db.saveDraft(null);
-    this.ui.toast = notes.length ? `Zapisano. Uwaga, nakładki wymagają poprawy: ${notes.join("; ")}` : "Zapisano w bibliotece.";
+    this.toast(notes.length ? `Zapisano. Uwaga, nakładki wymagają poprawy: ${notes.join("; ")}` : "Zapisano w bibliotece.");
     location.hash = `#/game/${encodeURIComponent(gameId)}`;
   }
 
@@ -959,23 +1076,38 @@ export class App {
     if (!("serviceWorker" in navigator)) return;
     try {
       const reg = await navigator.serviceWorker.register("./sw.js");
+      this.swReg = reg;
       await navigator.serviceWorker.ready;
       this.ui.offlineReady = true;
       const markWaiting = (w: ServiceWorker | null) => {
         if (!w || !navigator.serviceWorker.controller) return;
         this.waitingWorker = w;
         this.ui.updateReady = true;
-        this.render();
+        this.renderWhenIdle();
       };
       const track = (w: ServiceWorker | null) =>
         w?.addEventListener("statechange", () => w.state === "installed" && markWaiting(w));
       markWaiting(reg.waiting);
       track(reg.installing);
       reg.addEventListener("updatefound", () => track(reg.installing));
-      this.render();
+      this.lastUpdateCheck = Date.now();
+      this.renderWhenIdle();
     } catch (e) {
       console.warn("Service Worker niedostępny", e);
     }
+  }
+
+  /**
+   * Zainstalowana PWA potrafi wisieć w pamięci przez dni: po powrocie do aplikacji (poza partią)
+   * sprawdzamy w tle nową wersję, najwyżej raz na 15 minut.
+   */
+  checkForUpdate(now = Date.now()): void {
+    if (!this.swReg || document.visibilityState !== "visible" || this.inActiveMatch() || this.ui.updateReady) return;
+    if (now - this.lastUpdateCheck < 15 * 60 * 1000) return;
+    this.lastUpdateCheck = now;
+    this.swReg.update().catch(() => {
+      // Brak sieci: spróbujemy przy następnym powrocie.
+    });
   }
 
   /** Aktualizacja tylko na wyraźne żądanie i nigdy w trakcie aktywnej partii. */
@@ -1008,7 +1140,10 @@ async function boot(): Promise<void> {
   app.ui.voice.supported = speechSupported();
   (globalThis as any).__app = app;
   window.addEventListener("hashchange", () => app.navigate());
-  document.addEventListener("visibilitychange", () => app.syncWakeLock());
+  document.addEventListener("visibilitychange", () => {
+    app.syncWakeLock();
+    app.checkForUpdate();
+  });
   await app.navigate();
   app.registerServiceWorker();
 }
