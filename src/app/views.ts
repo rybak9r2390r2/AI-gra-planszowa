@@ -369,7 +369,7 @@ function voiceBar(app: App): HTMLElement | null {
   return h(
     "div",
     { class: "voice-bar", role: "status", "aria-live": "polite", "data-testid": "voice-bar" },
-    v.listening && !v.pending ? h("div", null, "🎤 Słucham… ", h("i", null, v.heard || "powiedz np. „Ania 14” albo „ptaki 38”")) : null,
+    v.listening && !v.pending ? h("div", null, "🎤 Słucham… ", h("i", { "data-voice-live": "" }, v.heard || "powiedz np. „Ania 14” albo „ptaki 38”")) : null,
     v.pending
       ? [
           h("div", { class: "small" }, `„${v.heard}”`),

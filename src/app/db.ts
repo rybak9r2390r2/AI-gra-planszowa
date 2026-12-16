@@ -120,17 +120,17 @@ export class Db {
   private async seed(): Promise<void> {
     const settings = await this.getSettings();
     if (settings.starter_pack_version >= STARTER_PACK_VERSION) return;
+    // Najpierw odczyt (osobne transakcje), potem jedna transakcja zapisu z samymi put().
+    // W transakcji readwrite nie ma żadnego await: Safari/WebKit zamyka nieaktywną transakcję
+    // (TransactionInactiveError), gdy kod czeka na coś między żądaniami.
+    const [games, patches] = await Promise.all([this.all<ManifestRecord>("manifests"), this.all<PatchRecord>("patches")]);
+    const userGames = new Set(games.filter((r) => r.origin === "user").map((r) => r.id));
+    const userPatches = new Set(patches.filter((r) => r.origin === "user").map((r) => r.id));
     const tx = this.db.transaction(["manifests", "patches", "settings"], "readwrite");
     const ms = tx.objectStore("manifests");
     const ps = tx.objectStore("patches");
-    for (const m of STARTER_GAMES) {
-      const existing = (await req(ms.get(m.meta.game_id))) as ManifestRecord | undefined;
-      if (!existing || existing.origin === "starter") ms.put({ id: m.meta.game_id, origin: "starter", manifest: m });
-    }
-    for (const p of STARTER_PATCHES) {
-      const existing = (await req(ps.get(p.patch_id))) as PatchRecord | undefined;
-      if (!existing || existing.origin === "starter") ps.put({ id: p.patch_id, origin: "starter", patch: p });
-    }
+    for (const m of STARTER_GAMES) if (!userGames.has(m.meta.game_id)) ms.put({ id: m.meta.game_id, origin: "starter", manifest: m });
+    for (const p of STARTER_PATCHES) if (!userPatches.has(p.patch_id)) ps.put({ id: p.patch_id, origin: "starter", patch: p });
     tx.objectStore("settings").put({ key: "app", value: { ...settings, starter_pack_version: STARTER_PACK_VERSION } });
     await done(tx);
   }
