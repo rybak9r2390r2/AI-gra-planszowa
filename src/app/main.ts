@@ -99,7 +99,7 @@ interface Ui {
   fieldErrors: Record<string, string>;
   manage: { game: GameManifest; info: GameInfo; patches: { patch: RulePatch; info: GameInfo }[] } | null;
   toast: string;
-  share: { game: GameManifest; patches: RulePatch[]; patchCount: number; link: string; qrSvg: string; qrError: string } | null;
+  share: { game: GameManifest; patches: RulePatch[]; patchCount: number; link: string; qrSvg: string; qrError: string; hasFlow: boolean } | null;
   importer: { bundle: Bundle | null; warnings: string[]; plan: MergeItem[]; source: string; error: string; linkInput: string } | null;
   stats: { filter: StatsFilter; data: Stats | null };
   voice: VoiceUi;
@@ -553,7 +553,8 @@ export class App {
       return false;
     }
     const patches = await this.db.patchesFor(gameId);
-    const payload = await packJson(gameBundle(game, patches));
+    // Link i kod QR: tylko punktacja (krótko). Pełna gra z Asystentem Rozgrywki: plik .json.
+    const payload = await packJson(gameBundle(game, patches, new Date(), { scoreOnly: true }));
     const link = `${location.origin}${location.pathname}#import=${payload}`;
     let qrSvg = "";
     let qrError = "";
@@ -570,7 +571,7 @@ export class App {
     } catch (e) {
       qrError = e instanceof QrTooLongError ? "Szablon jest za duży na jeden kod QR. Użyj linku albo pliku .json." : (e as Error).message;
     }
-    this.ui.share = { game, patches, patchCount: patches.length, link, qrSvg, qrError };
+    this.ui.share = { game, patches, patchCount: patches.length, link, qrSvg, qrError, hasFlow: !!game.flow || patches.some((p) => !!p.operations.flow) };
     return true;
   }
 

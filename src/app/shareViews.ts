@@ -18,6 +18,7 @@ export function shareView(app: App): HTMLElement {
     { class: "page" },
     topbar(`Udostępnij: ${st.game.meta.title}`, `#/game/${encodeURIComponent(st.game.meta.game_id)}`),
     h("p", { class: "muted small" }, `Szablon gry${st.patchCount ? ` z ${st.patchCount} nakładkami` : ""}. Bez serwera: wszystko jest zapisane w linku i kodzie QR.`),
+    st.hasFlow ? h("p", { class: "muted small", "data-testid": "flow-note" }, "Link i kod QR zawierają tylko punktację. Asystent Rozgrywki jest w pliku .json.") : null,
     st.qrSvg
       ? h("section", { class: "card center" }, qr, h("div", { class: "muted small" }, `Zeskanuj aparatem telefonu · ${st.link.length} znaków`))
       : h("p", { class: "warning" }, st.qrError || "Generowanie kodu…"),

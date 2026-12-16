@@ -12,13 +12,20 @@ Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
 - [x] **Etap 3**: Warstwa AI (`src/ai`, `src/app/aiViews.ts`): Kopiuj / Wklej, BYOK Gemini, Ekran Weryfikacji, edycja szablonów
 - [x] **Etap 4**: udostępnianie (.json, link, QR), karta podium PNG, statystyki, dyktowanie głosowe (`src/share`, `src/app/stats.ts`, `voice.ts`, `podium.ts`)
 
+Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
+
+- [x] **Etap 1**: silnik klocków `flow` bez UI (`src/engine/flow*.ts`, `validateFlow.ts`), flow dla Na Skrzydłach (+ Oceania) i Azula (`src/games/flows.ts`)
+- [ ] **Etap 2**: UI na telefonie (pasek rundy/tury, szybkie przyciski, most do arkusza)
+- [ ] **Etap 3**: skill AI generujący flow
+- [ ] **Etap 4**: czytnik kart (ESP32 BLE HID)
+
 ## Komendy
 
 Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globalnie lub w `node_modules`).
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 224 testy (silnik, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 250 testów (silnik, silnik klocków flow, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -72,6 +79,19 @@ Partia zapisuje `manifest_snapshot` od startu, więc edycja szablonu nie zmienia
 - **Statystyki**: zakończone partie, filtr po grze i graczu; partie, zwycięstwa (remis o 1. miejsce = zwycięstwo każdego; partie solo się nie liczą), średnie, rekordy.
 - **Dyktowanie**: przycisk 🎤 tylko przy dostępnym `SpeechRecognition` / `webkitSpeechRecognition`. Lokalny parser fraz („Ania 14”, „ptaki 38”, „dla Ani jaja dwanaście”, „Bartek najdłuższa trasa tak”), liczby słownie do 999, odmiana imion. Żółty pasek podglądu z wynikiem punktowym; bez „Zatwierdź” nic się nie zapisuje.
 - **Oszczędny tryb Gemini** (domyślnie włączony): Gemini 2.x dostaje `thinkingBudget: 0` (Pro: 128), a Gemini 3+ i aliasy `*-latest` dostają `thinkingLevel: "minimal"`, potem `"low"`, potem bez ustawienia, gdy model odrzuci wartość. Działające ustawienie jest zapamiętywane per model.
+
+## Asystent Rozgrywki (Etap 1: silnik)
+
+Opcjonalne pole `flow` w GameManifest opisuje przebieg gry 7 klockami: `variables`, `setup`, `rounds`, `turn_actions`, `triggers`, `end_of_round`, `end_of_game`. Gry bez `flow` działają jak dotąd (tryb „Tylko policz punkty”). Silnik kompiluje się w `tsconfig.engine.json` (bez DOM i Node).
+
+- **Model zdarzeń (event sourcing)**: partia zapisuje w `MatchRecord.flow_state` tylko listę zdarzeń (`{ version: 1, events }`), a stan wylicza `replayFlow()`. Zdarzenia: `COMPLETE_SETUP`, `PERFORM_ACTION`, `ADJUST_VAR`, `ADJUST_BUDGET`, `END_TURN`, `END_ROUND`, `FINISH_GAME`, `UNDO`, `CARD_SCANNED`. Wszystko przechodzi przez `dispatchFlow()`. Odrzucone zdarzenie (np. `no_budget`, `wrong_phase`) nie trafia do historii. `UNDO` usuwa ostatni wpis.
+- **Fazy**: setup → playing → round_end (wyczerpany budżet akcji) → game_end → finished.
+- **Zmienne**: `ADJUST_VAR` bez `playerId` dotyczy bieżącego gracza; wartości są przycinane do min/max. Zmienna o zasięgu rundy, powiązana z wierszem rundowym, przy `END_ROUND` trafia do bieżącej rundy arkusza i się zeruje.
+- **Most do arkusza**: `exportFlowToScoreSheet()` przenosi zmienne do wpisów arkusza punktacji (`applyFlowToScoreSheet()` w `src/app/match.ts`).
+- **Dodatki do schematu z planu**: `FlowVariableDef.score_part` (`main` / `penalty`, np. mur i podłoga w Azulu), `rounds.actions_per_turn` (domyślnie 1), `COMPLETE_SETUP.firstPlayerId`, `END_ROUND.last` (gry bez stałej liczby rund), `round_activity` (koniec gry archiwizuje bieżącą rundę tylko, gdy coś się w niej wydarzyło) oraz `operations.flow` w nakładkach (`FlowPatch`: `replace`, `add_variables`, `add_setup`, `add_actions`, `extend_actions`, `add_end_of_round`, `add_end_of_game`, `modify_rounds`).
+- **Walidator** `validateFlow()`: błędy powyżej 6 akcji lub 3 kroków na akcję; ostrzeżenia powyżej 4 wyzwalaczy lub 24 zmiennych. Próbna rozgrywka (`dryRun`): najtańsza akcja aż do wyczerpania budżetu (albo N tur przy ręcznym końcu rundy), bez naruszeń min/max, a wynik `exportFlowToScoreSheet()` musi przejść walidator arkusza.
+- **Udostępnianie**: link i QR niosą tylko punktację (bez `flow`), bo flow nie mieści się w kodzie QR. Pełna gra z Asystentem idzie przez plik .json. Import paczki „tylko punktacja” zachowuje lokalny flow.
+- **Pakiet startowy**: `STARTER_PACK_VERSION = 4`, więc istniejące instalacje dostają flow dla Na Skrzydłach i Azula.
 
 ## Telefony (iOS / Android)
 

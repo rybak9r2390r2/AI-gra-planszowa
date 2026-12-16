@@ -1,4 +1,5 @@
 import type { GameManifest, RulePatch, Row } from "../engine/types.ts";
+import { azulFlow, wingspanFlow, wingspanOceaniaFlow } from "./flows.ts";
 
 const MANUAL = { enabled: true, label: "Korekty ręczne" } as const;
 const meta = (
@@ -54,6 +55,7 @@ export const wingspanBase: GameManifest = {
     ratio("tucked_cards", "Karty podłożone", 1, 1, "1 punkt za każdą kartę podłożoną pod karty ptaków."),
   ],
   manual_bonus: MANUAL,
+  flow: wingspanFlow,
 };
 
 const nectarRow = (id: string, label: string): Row => ({
@@ -77,6 +79,7 @@ export const wingspanOceania: RulePatch = {
       { after_row_id: "nectar_forest", row: nectarRow("nectar_grassland", "Nektar — Łąka") },
       { after_row_id: "nectar_grassland", row: nectarRow("nectar_wetland", "Nektar — Mokradła") },
     ],
+    flow: wingspanOceaniaFlow,
   },
 };
 
@@ -241,6 +244,7 @@ export const azul: GameManifest = {
     ratio("complete_colors", "Pełne kolory", 1, 10),
   ],
   manual_bonus: MANUAL,
+  flow: azulFlow,
 };
 
 // ---------- Gra 5: Wsiąść do Pociągu ----------
