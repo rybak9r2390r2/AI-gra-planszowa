@@ -99,6 +99,9 @@ export function validateFlow(flow: GameFlowSpec, manifest: GameManifest, o: { dr
   } else if (R.budgets_per_round?.length) {
     warnings.push("Budżety akcji są ignorowane w trybie manual_end.");
   }
+  if (R.end_game_question && typeof R.count === "number") {
+    warnings.push("Pytanie o koniec gry (end_game_question) nie zostanie pokazane: gra ma stałą liczbę rund.");
+  }
 
   // --- akcje ---
   if (!flow.turn_actions.length && R.turn_order === "sequential") errors.push("Brak akcji w turze.");

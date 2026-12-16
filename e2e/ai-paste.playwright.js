@@ -159,8 +159,11 @@ async (page) => {
     const histPts = await p.evaluate(async () => (await window.__app.db.listMatches()).find((m) => m.game_id === 'splendor').manifest_snapshot.rows.find((r) => r.id === 'nobles').params.points);
     log.push(`szablon po edycji: nobles.points=${stored}; historia (migawka): ${histPts}`);
     await p.locator('[data-patch-item="splendor-cities"] button:has-text("Usuń")').click();
+    await p.click('[data-testid=dialog-ok]'); // okno <dialog> zamiast confirm()
     await p.waitForSelector('text=Brak nakładek.');
     await p.click('[data-testid=delete-game]');
+    log.push('okno usuwania: ' + (await p.textContent('[data-testid=dialog] h2')) + ' / ' + (await p.textContent('[data-testid=dialog-ok]')));
+    await p.click('[data-testid=dialog-ok]');
     await p.waitForSelector('[data-game]');
     log.push('gra w bibliotece po usunięciu: ' + (await p.locator('[data-game="splendor"]').count()) + '; historia partii: ' + (await p.locator('section:has(h2:text("Historia")) .card').count()));
 
@@ -172,6 +175,7 @@ async (page) => {
     await p.waitForSelector('[data-testid=delete-game]');
     log.push('Azul po edycji: ' + (await p.textContent('header h1')) + ' / ' + (await p.textContent('[data-testid=delete-game]')));
     await p.click('[data-testid=delete-game]');
+    await p.click('[data-testid=dialog-ok]');
     await p.waitForFunction(() => document.querySelector('header h1')?.textContent === 'Azul');
     log.push('po przywróceniu: ' + (await p.textContent('header h1')));
   } catch (e) {

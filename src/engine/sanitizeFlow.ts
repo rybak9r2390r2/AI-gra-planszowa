@@ -1,6 +1,7 @@
 // Normalizacja sekcji flow (z szablonu, nakładki, pliku lub w przyszłości z AI) do formy kanonicznej.
 // Naprawia typy i usuwa śmieci z ostrzeżeniem; spójność (odwołania, próbna runda) sprawdza validateFlow.
 import type { FlowActionDef, FlowCard, FlowPatch, FlowRounds, FlowVariableDef, GameFlowSpec, QuickDelta, SetupRule } from "./flowTypes.ts";
+import { END_GAME_QUESTION_MAX } from "./flowTypes.ts";
 
 const str = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
 
@@ -119,6 +120,11 @@ function sanitizeRounds(raw: any, w: string[]): FlowRounds {
   }
   const apt = num(r.actions_per_turn);
   if (apt !== undefined && apt >= 1 && apt !== 1) out.actions_per_turn = Math.floor(apt);
+  const q = str(r.end_game_question).replace(/\s+/g, " ");
+  if (q) {
+    if (q.length > END_GAME_QUESTION_MAX) w.push(`Pytanie o koniec gry przycięto do ${END_GAME_QUESTION_MAX} znaków.`);
+    out.end_game_question = q.slice(0, END_GAME_QUESTION_MAX);
+  }
   return out;
 }
 

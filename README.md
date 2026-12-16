@@ -15,7 +15,7 @@ Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
 Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 
 - [x] **Etap 1**: silnik klocków `flow` bez UI (`src/engine/flow*.ts`, `validateFlow.ts`), flow dla Na Skrzydłach (+ Oceania) i Azula (`src/games/flows.ts`)
-- [ ] **Etap 2**: UI na telefonie (pasek rundy/tury, szybkie przyciski, most do arkusza)
+- [x] **Etap 2**: UI na telefonie (`src/app/flowController.ts`, `flowView.ts`, `dialog.ts`): pasek rundy i tury, szybkie przyciski, most do arkusza
 - [ ] **Etap 3**: skill AI generujący flow
 - [ ] **Etap 4**: czytnik kart (ESP32 BLE HID)
 
@@ -25,7 +25,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 250 testów (silnik, silnik klocków flow, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 262 testy (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -49,6 +49,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Warstwa AI | `src/ai/*` | Kontrakt i katalog modułów, generatory promptów, parser brudnych odpowiedzi, klient Gemini (wstrzykiwany `fetch`), model szkicu. Bez DOM. |
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
 | UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
+| Asystent (UI) | `src/app/flowController.ts`, `flowView.ts`, `dialog.ts` | Model ekranu bez DOM (testy w Node), widok `#/assist/<partia>`, okna `<dialog>` zamiast `confirm()`. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
 
@@ -93,6 +94,19 @@ Opcjonalne pole `flow` w GameManifest opisuje przebieg gry 7 klockami: `variable
 - **Udostępnianie**: link i QR niosą tylko punktację (bez `flow`), bo flow nie mieści się w kodzie QR. Pełna gra z Asystentem idzie przez plik .json. Import paczki „tylko punktacja” zachowuje lokalny flow.
 - **Pakiet startowy**: `STARTER_PACK_VERSION = 4`, więc istniejące instalacje dostają flow dla Na Skrzydłach i Azula.
 
+## Asystent Rozgrywki (Etap 2: ekran na telefonie)
+
+- **Start**: gra z `flow` ma dwa przyciski: „🧭 Zagraj z Asystentem” (ekran `#/assist/<partia>`) i „Tylko policz punkty” (dotychczasowy arkusz). Gry bez `flow` mają jeden przycisk, jak dotąd.
+- **Przygotowanie**: checklista (odhaczanie tylko pomaga, niczego nie blokuje), reguły sumy z licznikami −/+ dla każdego gracza (np. 5 kart + pożywienie), na końcu „Kto zaczyna?”: przycisk z imieniem każdego gracza i „🎲 Losuj”. Jeden klik startuje grę.
+- **Runda**: pasek w nagłówku, np. „Runda 1/4 · Tura: Ania · Pozostało: 8 akcji”. Duże przyciski akcji (wyłączone, gdy koszt przekracza budżet). „Uczę się zasad” pokazuje kroki przy akcjach, „Znam zasady” same przyciski (ustawienie `assistant_learning`).
+- **Po akcji**: karta z przypomnieniami i szybkimi przyciskami. Przyciski zawsze podają gracza, który wykonał akcję, nawet gdy turę ma już następny gracz.
+- **Kolory `score_part`**: `main` na zielono, `penalty` na czerwono z minusem (np. podłoga Azula „−2”).
+- **Koniec rundy**: przy budżecie akcji panel pojawia się sam; w trybie `manual_end` przycisk „⏹ Koniec rundy”. Panel ma checklistę `end_of_round` i liczniki zmiennych rundowych. Gry bez stałej liczby rund pytają o koniec gry tekstem z `rounds.end_game_question` (Azul: „Ktoś ukończył poziomy rząd muru?”, domyślnie „Czy to była ostatnia runda?”), a przy `manual_pick` drugie okno pyta, kto zaczyna następną rundę.
+- **Arkusz w dowolnej chwili**: „📋 Arkusz punktów” wpisuje bieżące wartości zmiennych do powiązanych wierszy (nadpisuje tylko te wiersze) i otwiera arkusz. „🧭 Wróć do Asystenta” wraca bez utraty stanu. „🏁 Przejdź do punktacji” kończy grę (`FINISH_GAME`) i otwiera arkusz do dopisania reszty punktów.
+- **Cofnij** jest zawsze na dole ekranu (zdarzenie `UNDO`). Każde kliknięcie zapisuje się od razu, więc przeładowanie strony niczego nie gubi.
+- **Okna dialogowe**: wszystkie 7 wywołań `confirm()` zastąpił `<dialog>` (`ask()` / `choose()`), poza `#app`, z Esc i kliknięciem tła jako „Anuluj”. Test pilnuje, że w `src/app` nie ma `confirm/alert/prompt`.
+- **Pakiet startowy**: `STARTER_PACK_VERSION = 5` (pytanie końca gry w Azulu).
+
 ## Telefony (iOS / Android)
 
 - **Ikony**: `apple-touch-icon.png` 180×180 dla iOS (Safari ignoruje SVG) oraz PNG 192 i 512 (także `maskable`) w manifeście. Generuje je `npm run icons`; test pilnuje, żeby pliki w `public/` zgadzały się z generatorem.
@@ -103,4 +117,4 @@ Opcjonalne pole `flow` w GameManifest opisuje przebieg gry 7 klockami: `variable
 
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”. Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul). Nie są częścią `npm test`, bo wymagają przeglądarki.
