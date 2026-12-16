@@ -1,5 +1,7 @@
 # Uniwersalny Kalkulator Punktów do Gier Planszowych
 
+**Aplikacja:** https://rybak9r2390r2.github.io/AI-gra-planszowa/ (po pierwszej publikacji z `main`)
+
 Deterministyczny silnik reguł (Feature-Flag Rule Engine) + AI jako jednorazowy konfigurator instrukcji.
 Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
 
@@ -8,7 +10,7 @@ Local-First PWA: bez kont, bez serwera, działa offline. Zero zależności npm.
 - [x] **Etap 1**: Core Engine (`src/engine`) + 7 szablonów gier i nakładek (`src/games`) + testy
 - [x] **Etap 2**: PWA offline (`src/app`, `src/sw`, `public`)
 - [x] **Etap 3**: Warstwa AI (`src/ai`, `src/app/aiViews.ts`): Kopiuj / Wklej, BYOK Gemini, Ekran Weryfikacji, edycja szablonów
-- [ ] Etap 4: QR, PNG, głos, statystyki
+- [x] **Etap 4**: udostępnianie (.json, link, QR), karta podium PNG, statystyki, dyktowanie głosowe (`src/share`, `src/app/stats.ts`, `voice.ts`, `podium.ts`)
 
 ## Komendy
 
@@ -16,12 +18,18 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 155 testów silnika, szablonów, logiki partii i warstwy AI |
+| `npm test` | `node:test`: 215 testów (silnik, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy) |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
 | `npm run serve` | statyczny serwer `dist/` pod `http://127.0.0.1:8765` |
 
-`dist/` można wrzucić na dowolny hosting statyczny (np. GitHub Pages). Wszystkie ścieżki są względne.
+`dist/` można wrzucić na dowolny hosting statyczny. Wszystkie ścieżki są względne, więc aplikacja działa także w podkatalogu; `npm run check:paths` pilnuje tego po budowaniu.
+
+## Publikacja (GitHub Pages)
+
+Workflow `.github/workflows/pages.yml` przy każdym pushu do `main`: instaluje tylko kompilator TypeScript i typy Node (bez zależności runtime), sprawdza typy, uruchamia testy, buduje `dist/`, sprawdza ścieżki i publikuje.
+
+Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Na telefonie otwórz adres aplikacji i wybierz „Dodaj do ekranu głównego” (Android: „Zainstaluj aplikację”). Nowa wersja nie przeładowuje strony sama: przycisk „Aktualizuj” pojawia się poza aktywną partią.
 
 ## Architektura
 
@@ -31,7 +39,8 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 | Szablony | `src/games/templates.ts` | 7 gier, 7 nakładek (w tym Kaskadia solo). |
 | Logika partii | `src/app/match.ts`, `format.ts` | Bez DOM: tworzenie partii, niemutujące zmiany wpisów, rekord solo. Testowane w Node. |
 | Warstwa AI | `src/ai/*` | Kontrakt i katalog modułów, generatory promptów, parser brudnych odpowiedzi, klient Gemini (wstrzykiwany `fetch`), model szkicu. Bez DOM. |
-| UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
+| Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
+| UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
 
@@ -53,6 +62,16 @@ Partia zapisuje `manifest_snapshot` od startu, więc edycja szablonu nie zmienia
 - **Ekran Weryfikacji**: pasek pewności, ostrzeżenia, zasady poza katalogiem, poprawki walidatora, cytaty przy wierszach, edycja / dodawanie / usuwanie / kolejność wierszy, parametry każdego modułu, metadane, remisy, podgląd arkusza, surowy JSON. Szkic przetrwa przeładowanie strony.
 - **Biblioteka**: ⚙ przy grze → edycja szablonu i nakładek, usuwanie własnych, przywracanie oryginału z pakietu. Historia partii jest bezpieczna dzięki `manifest_snapshot`.
 
+## Etap 4
+
+- **Udostępnianie gry**: ⚙ przy grze → „📤 Udostępnij”. Link `…#import=1<Base64URL(deflate-raw(JSON))>`, kod QR w SVG (poziom M, a gdy się nie zmieści: L) i plik .json. Otwarcie linku prowadzi do ekranu importu, a ładunek znika z historii przeglądarki.
+- **Kopia zapasowa**: Biblioteka → „Twoje dane”. Gry, nakładki, historia, gracze i bezpieczne ustawienia. Klucz API i szkic są wykluczone podwójnie: osobny rekord `ai` w `settings` oraz rekurencyjne usuwanie pól typu `*api_key*`, `*token*`, `*secret*` przy eksporcie i imporcie.
+- **Import ze scalaniem**: każda pozycja ma status nowe / już masz / różni się. Nowe są dodawane, identyczne pomijane, a dla różniących się domyślnie zostaje Twoja wersja (wybór nadpisania pojedynczo lub hurtem). Zapis w jednej transakcji IndexedDB. Limit rozpakowania linku: 2 MB.
+- **Karta podium**: PNG 1080×1350 rysowane na `<canvas>`. Pobranie albo Web Share API z plikiem, gdy przeglądarka to obsługuje.
+- **Statystyki**: zakończone partie, filtr po grze i graczu; partie, zwycięstwa (remis o 1. miejsce = zwycięstwo każdego; partie solo się nie liczą), średnie, rekordy.
+- **Dyktowanie**: przycisk 🎤 tylko przy dostępnym `SpeechRecognition` / `webkitSpeechRecognition`. Lokalny parser fraz („Ania 14”, „ptaki 38”, „dla Ani jaja dwanaście”, „Bartek najdłuższa trasa tak”), liczby słownie do 999, odmiana imion. Żółty pasek podglądu z wynikiem punktowym; bez „Zatwierdź” nic się nie zapisuje.
+- **Oszczędny tryb Gemini** (domyślnie włączony): Gemini 2.x dostaje `thinkingBudget: 0` (Pro: 128), a Gemini 3+ i aliasy `*-latest` dostają `thinkingLevel: "minimal"`, potem `"low"`, potem bez ustawienia, gdy model odrzuci wartość. Działające ustawienie jest zapamiętywane per model.
+
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800). Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”. Nie są częścią `npm test`, bo wymagają przeglądarki.

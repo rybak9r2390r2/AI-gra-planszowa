@@ -453,3 +453,51 @@ describe("GeminiProvider (atrapa fetch)", () => {
     assert.equal(buildGenerateBody({ prompt: "p" }).contents instanceof Array, true);
   });
 });
+
+describe("oszczędny tryb Gemini (thinkingConfig)", async () => {
+  const { thinkingLadder, resetThinkingCache } = await import("../src/ai/gemini.ts");
+  const body = (c: Call) => JSON.parse(c.init.body!).generationConfig.thinkingConfig;
+  it("drabinka konfiguracji zależy od rodziny modelu", () => {
+    assert.deepEqual(thinkingLadder("gemini-2.5-flash"), [{ thinkingBudget: 0 }, null]);
+    assert.deepEqual(thinkingLadder("gemini-2.5-flash-lite"), [{ thinkingBudget: 0 }, null]);
+    assert.deepEqual(thinkingLadder("gemini-2.5-pro"), [{ thinkingBudget: 128 }, null]);
+    assert.deepEqual(thinkingLadder("gemini-flash-latest"), [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }, null]);
+    assert.deepEqual(thinkingLadder("gemini-3.6-flash"), [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }, null]);
+    assert.deepEqual(thinkingLadder("gemini-3.1-pro"), [{ thinkingLevel: "low" }, null]);
+  });
+  it("domyślnie włączony: wysyła thinkingConfig", async () => {
+    resetThinkingCache();
+    const m = mockFetch([ok("{}")]);
+    await new GeminiProvider({ apiKey: "k", model: "gemini-2.5-flash", fetch: m.fetch }).generate({ prompt: "x" });
+    assert.deepEqual(body(m.calls[0]), { thinkingBudget: 0 });
+  });
+  it("wyłączony: brak thinkingConfig", async () => {
+    const m = mockFetch([ok("{}")]);
+    await new GeminiProvider({ apiKey: "k", model: "gemini-2.5-flash", fetch: m.fetch, economy: false }).generate({ prompt: "x" });
+    assert.equal(body(m.calls[0]), undefined);
+  });
+  it("model odrzuca 'minimal': próbuje 'low' i zapamiętuje wynik dla kolejnych zapytań", async () => {
+    resetThinkingCache();
+    const reject = { status: 400, body: { error: { message: "Thinking level MINIMAL is not supported for this model." } } };
+    const m = mockFetch([reject, ok("{}"), ok("{}")]);
+    const g = new GeminiProvider({ apiKey: "k", model: "gemini-3.8-flash", fetch: m.fetch });
+    await g.generate({ prompt: "x" });
+    assert.deepEqual(m.calls.map(body), [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }]);
+    assert.deepEqual(g.lastThinking, { thinkingLevel: "low" });
+    await g.generate({ prompt: "y" });
+    assert.deepEqual(body(m.calls[2]), { thinkingLevel: "low" }, "bez ponownej próby z minimal");
+  });
+  it("gdy żadne ustawienie nie przejdzie, ostatnia próba jest bez thinkingConfig", async () => {
+    resetThinkingCache();
+    const reject = { status: 400, body: { error: { message: "thinking_budget is not supported" } } };
+    const m = mockFetch([reject, ok("{}")]);
+    await new GeminiProvider({ apiKey: "k", model: "gemini-2.5-flash", fetch: m.fetch }).generate({ prompt: "x" });
+    assert.deepEqual(m.calls.map(body), [{ thinkingBudget: 0 }, undefined]);
+  });
+  it("inne błędy 400 nie wywołują ponownych prób", async () => {
+    resetThinkingCache();
+    const m = mockFetch([{ status: 400, body: { error: { message: "Invalid JSON payload" } } }]);
+    await assert.rejects(new GeminiProvider({ apiKey: "k", model: "gemini-2.5-flash", fetch: m.fetch }).generate({ prompt: "x" }));
+    assert.equal(m.calls.length, 1);
+  });
+});

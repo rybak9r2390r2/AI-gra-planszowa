@@ -184,6 +184,17 @@ function geminiPanel(app: App): HTMLElement {
     ),
     h("datalist", { id: "gemini-models" }, st.models.map((m) => h("option", { value: m }))),
     h(
+      "label",
+      { class: "setting" },
+      h(
+        "span",
+        null,
+        "Oszczędny tryb (wyłącz myślenie modelu)",
+        h("span", { class: "muted tiny", style: "display:block" }, "Tańsze i szybsze. Wyłącz tylko dla bardzo zagmatwanych instrukcji."),
+      ),
+      checkbox(ai.economy_mode, (v) => app.saveAiSettings({ ...app.aiSettings, economy_mode: v }), { "data-testid": "economy" }),
+    ),
+    h(
       "div",
       { class: "row-actions" },
       h("button", { type: "button", class: "btn", "data-testid": "save-key", onclick: () => app.saveApiKey() }, "Zapisz klucz"),
@@ -637,6 +648,7 @@ export function manageView(app: App): HTMLElement {
         { class: "row-actions" },
         h("a", { class: "btn accent", href: `#/new/${encodeURIComponent(g.meta.game_id)}` }, "▶ Nowa partia"),
         h("a", { class: "btn", href: `#/edit/game/${encodeURIComponent(g.meta.game_id)}`, "data-testid": "edit-game" }, "✎ Edytuj szablon"),
+        h("a", { class: "btn", href: `#/share/${encodeURIComponent(g.meta.game_id)}`, "data-testid": "share-game" }, "📤 Udostępnij"),
         st.info.origin === "user"
           ? h("button", { type: "button", class: "btn ghost", "data-testid": "delete-game", onclick: () => app.deleteGame(g.meta.game_id, st.info.has_starter) }, st.info.has_starter ? "↺ Przywróć oryginał" : "🗑 Usuń grę")
           : null,

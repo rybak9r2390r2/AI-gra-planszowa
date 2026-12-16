@@ -100,13 +100,44 @@ function mb(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function buildGenerateBody(req: GenerateRequest): Record<string, unknown> {
+// ---------- oszczędny tryb: ograniczenie „myślenia” modelu ----------
+
+export type ThinkingConfig = { thinkingBudget: number } | { thinkingLevel: "minimal" | "low" };
+
+/**
+ * Kolejne konfiguracje do wypróbowania w trybie oszczędnym (null = bez thinkingConfig).
+ * Gemini 2.x: thinkingBudget (Flash przyjmuje 0, Pro minimum 128).
+ * Gemini 3+ i aliasy *-latest: thinkingLevel (thinkingBudget jest tam przestarzały);
+ * część modeli nie zna "minimal", więc następna próba to "low".
+ */
+export function thinkingLadder(model: string): (ThinkingConfig | null)[] {
+  const m = model.toLowerCase();
+  if (/gemini-(1|2)(\.|-|$)/.test(m)) {
+    if (/pro/.test(m)) return [{ thinkingBudget: 128 }, null];
+    return [{ thinkingBudget: 0 }, null];
+  }
+  if (/pro/.test(m)) return [{ thinkingLevel: "low" }, null];
+  return [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }, null];
+}
+
+/** Zapamiętana konfiguracja, która zadziałała dla danego modelu (bez ponownych prób w kolejnych zapytaniach). */
+const workingThinking = new Map<string, number>();
+
+export function resetThinkingCache(): void {
+  workingThinking.clear();
+}
+
+function isThinkingRejection(e: unknown): boolean {
+  return e instanceof GeminiError && e.status === 400 && /thinking/i.test(e.message);
+}
+
+export function buildGenerateBody(req: GenerateRequest, thinking: ThinkingConfig | null = null): Record<string, unknown> {
   const parts: Record<string, unknown>[] = (req.attachments ?? []).map((a) => ({ inlineData: { mimeType: a.mimeType, data: a.data } }));
   // Według zaleceń Google: przy jednym obrazie/pliku tekst po załączniku.
   parts.push({ text: req.prompt });
   return {
     contents: [{ role: "user", parts }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+    generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
   };
 }
 
@@ -124,6 +155,8 @@ export interface GeminiOptions {
   model?: string;
   fetch?: FetchLike;
   baseUrl?: string;
+  /** Oszczędny tryb: ogranicza tokeny „myślenia” (domyślnie włączony). */
+  economy?: boolean;
 }
 
 export class GeminiProvider implements AIProvider {
@@ -133,6 +166,9 @@ export class GeminiProvider implements AIProvider {
   private readonly model: string;
   private readonly fetchImpl: FetchLike;
   private readonly baseUrl: string;
+  private readonly economy: boolean;
+  /** Konfiguracja myślenia użyta w ostatnim udanym zapytaniu (do diagnostyki). */
+  lastThinking: ThinkingConfig | null = null;
 
   constructor(o: GeminiOptions) {
     if (!o.apiKey?.trim()) throw new GeminiError("auth", "Brak klucza API Gemini.");
@@ -142,6 +178,7 @@ export class GeminiProvider implements AIProvider {
     if (!f) throw new GeminiError("network", "Brak fetch w tym środowisku.");
     this.fetchImpl = f;
     this.baseUrl = o.baseUrl ?? GEMINI_BASE;
+    this.economy = o.economy ?? true;
   }
 
   private async call(path: string, method: string, body?: unknown, signal?: SignalLike): Promise<any> {
@@ -178,7 +215,25 @@ export class GeminiProvider implements AIProvider {
   async generate(req: GenerateRequest): Promise<string> {
     const errors = validateAttachments(req.attachments ?? []);
     if (errors.length) throw new GeminiError("bad_request", errors.join(" "));
-    const j = await this.call(`models/${encodeURIComponent(this.model)}:generateContent`, "POST", buildGenerateBody(req), req.signal);
+    const path = `models/${encodeURIComponent(this.model)}:generateContent`;
+    let j: any;
+    if (!this.economy) {
+      j = await this.call(path, "POST", buildGenerateBody(req), req.signal);
+      this.lastThinking = null;
+    } else {
+      const ladder = thinkingLadder(this.model);
+      for (let i = workingThinking.get(this.model) ?? 0; ; i++) {
+        try {
+          j = await this.call(path, "POST", buildGenerateBody(req, ladder[i]), req.signal);
+          workingThinking.set(this.model, i);
+          this.lastThinking = ladder[i];
+          break;
+        } catch (e) {
+          // Model nie zna tego ustawienia: próbujemy łagodniejszego, a na końcu bez thinkingConfig.
+          if (!isThinkingRejection(e) || i >= ladder.length - 1) throw e;
+        }
+      }
+    }
     const block = j?.promptFeedback?.blockReason;
     if (block) throw new GeminiError("blocked", `Gemini zablokowało zapytanie (${block}).`);
     const cand = Array.isArray(j?.candidates) ? j.candidates[0] : undefined;

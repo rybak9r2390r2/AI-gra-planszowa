@@ -97,6 +97,19 @@ export function homeView(app: App): HTMLElement {
     h(
       "section",
       null,
+      h("h2", null, "Twoje dane"),
+      h(
+        "div",
+        { class: "row-actions wrap" },
+        h("a", { class: "btn", href: "#/stats", "data-testid": "open-stats" }, "📊 Statystyki"),
+        h("button", { type: "button", class: "btn", "data-testid": "export-backup", onclick: () => app.exportBackup() }, "⬇ Kopia zapasowa"),
+        h("a", { class: "btn", href: "#/import-data", "data-testid": "open-import" }, "⬆ Import pliku / linku"),
+      ),
+      h("div", { class: "muted tiny" }, "Kopia zapasowa zawiera gry, nakładki, historię i graczy. Nigdy nie zawiera klucza API."),
+    ),
+    h(
+      "section",
+      null,
       h("h2", null, "Ustawienia"),
       settingToggle("Tryb „Bez spoilerów” (ukryj sumy do końca)", s.no_spoilers, (v) => app.saveSettings({ ...s, no_spoilers: v })),
       settingToggle("Nie wygaszaj ekranu podczas partii", s.wake_lock, (v) => app.saveSettings({ ...s, wake_lock: v })),
@@ -325,12 +338,59 @@ export function playView(app: App): HTMLElement {
           rec.players.map((p) => h("span", null, `${p.name}: `, h("b", null, String(res.totals[p.id])))),
         )
       : null,
+    voiceBar(app),
     h(
       "div",
       { class: "sticky-actions" },
+      app.ui.voice.supported
+        ? h(
+            "button",
+            {
+              type: "button",
+              class: `btn mic ${app.ui.voice.listening ? "on" : ""}`,
+              "aria-label": app.ui.voice.listening ? "Zatrzymaj dyktowanie" : "Dyktuj wynik",
+              "aria-pressed": String(app.ui.voice.listening),
+              "data-testid": "mic",
+              onclick: () => app.startVoice(),
+            },
+            app.ui.voice.listening ? "■" : "🎤",
+          )
+        : null,
       h("a", { class: "btn accent wide", href: `#/results/${rec.match_id}`, "data-testid": "reveal" }, "🏆 Podlicz i pokaż wyniki!"),
     ),
     app.ui.sheet ? sheet(app) : null,
+  );
+}
+
+/** Żółty pasek podglądu dyktowania: nic nie trafia do wyników bez zatwierdzenia. */
+function voiceBar(app: App): HTMLElement | null {
+  const v = app.ui.voice;
+  if (!v.listening && !v.pending && !v.error && !v.heard) return null;
+  return h(
+    "div",
+    { class: "voice-bar", role: "status", "aria-live": "polite", "data-testid": "voice-bar" },
+    v.listening && !v.pending ? h("div", null, "🎤 Słucham… ", h("i", null, v.heard || "powiedz np. „Ania 14” albo „ptaki 38”")) : null,
+    v.pending
+      ? [
+          h("div", { class: "small" }, `„${v.heard}”`),
+          h("div", { class: "voice-preview", "data-testid": "voice-preview" }, h("b", null, v.pending.label), `: ${v.pending.preview} → ${v.pending.points} pkt`),
+          h(
+            "div",
+            { class: "row-actions" },
+            h("button", { type: "button", class: "btn", onclick: () => app.cancelVoice() }, "✕ Odrzuć"),
+            h("button", { type: "button", class: "btn accent wide", "data-testid": "voice-confirm", onclick: () => app.confirmVoice() }, "✓ Zatwierdź"),
+          ),
+        ]
+      : null,
+    v.error && !v.pending
+      ? h(
+          "div",
+          { class: "voice-error" },
+          v.heard ? h("div", { class: "small" }, `„${v.heard}”`) : null,
+          h("span", { "data-testid": "voice-error" }, v.error),
+          h("button", { type: "button", class: "btn ghost small", onclick: () => app.cancelVoice() }, "✕"),
+        )
+      : null,
   );
 }
 
@@ -705,6 +765,21 @@ export function resultsView(app: App): HTMLElement {
           h("tfoot", null, h("tr", null, h("th", null, "Suma"), rec.players.map((p) => h("td", null, h("b", null, String(res.totals[p.id])))))),
         ),
       ),
+    ),
+    h(
+      "section",
+      { class: "card center" },
+      app.ui.podium
+        ? [
+            h("img", { src: app.ui.podium.url, alt: `Karta podium: ${rec.game_title}`, class: "podium-img", "data-testid": "podium-img" }),
+            h(
+              "div",
+              { class: "row-actions" },
+              h("button", { type: "button", class: "btn", "data-testid": "podium-download", onclick: () => app.downloadBlob(app.ui.podium!.blob, app.ui.podium!.name) }, "⬇ Pobierz PNG"),
+              h("button", { type: "button", class: "btn", onclick: () => app.sharePodium() }, "📤 Udostępnij"),
+            ),
+          ]
+        : h("button", { type: "button", class: "btn wide", "data-testid": "podium-card", onclick: () => app.openPodium() }, "🖼 Karta podium (PNG)"),
     ),
     h(
       "div",
