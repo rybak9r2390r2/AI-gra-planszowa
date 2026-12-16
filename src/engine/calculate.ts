@@ -1,5 +1,5 @@
 import { scoreModule, toNumber } from "./modules.ts";
-import type { GameManifest, MatchResult, MatchState, RankingEntry, Row } from "./types.ts";
+import type { GameManifest, MatchResult, MatchState, RankingEntry, Row, SoloResult } from "./types.ts";
 
 export const MANUAL_ROW_ID = "manual_bonus";
 
@@ -65,7 +65,30 @@ export function calculateMatch(state: MatchState, manifest: GameManifest): Match
   }
 
   const tie = rank(state, manifest, breakdown, totals);
-  return { breakdown, round_details, totals, warnings, ...tie };
+  const solo = soloResult(state, manifest, totals);
+  return { breakdown, round_details, totals, warnings, ...tie, ...(solo ? { solo } : {}) };
+}
+
+function soloResult(state: MatchState, manifest: GameManifest, totals: Record<string, number>): SoloResult | undefined {
+  const thresholds = manifest.solo_config?.solo_thresholds;
+  if (!thresholds || thresholds.length === 0) return undefined;
+  const humans = state.players.filter((p) => (p.role ?? "human") === "human");
+  if (humans.length !== 1) return undefined;
+  const pid = humans[0].id;
+  const score = totals[pid];
+  const sorted = [...thresholds].sort((a, b) => a.min_score - b.min_score);
+  let achieved: SoloResult["achieved"] = null;
+  let next: SoloResult["next"] = null;
+  for (const t of sorted) {
+    if (score >= t.min_score) achieved = t;
+    else if (!next) next = t;
+  }
+  const out: SoloResult = { player_id: pid, score, achieved, next };
+  if (typeof state.solo_personal_best === "number") {
+    out.personal_best = state.solo_personal_best;
+    out.beat_personal_best = score > state.solo_personal_best;
+  }
+  return out;
 }
 
 // ---------- ranking i łańcuch remisowy ----------

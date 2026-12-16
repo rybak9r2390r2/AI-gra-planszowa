@@ -106,7 +106,7 @@ export function sanitizeManifest(input: unknown): SanitizeResult {
     rows,
     // Wentyl bezpieczeństwa jest zawsze obecny.
     manual_bonus: { enabled: true, label: raw.manual_bonus?.label ?? "Korekty ręczne" },
-    ...(raw.solo_config ? { solo_config: raw.solo_config } : {}),
+    ...(raw.solo_config ? { solo_config: sanitizeSolo(raw.solo_config, warnings) } : {}),
   };
   return { manifest, warnings };
 }
@@ -145,4 +145,19 @@ function fixParams(module: string, params: Record<string, any>, id: string, warn
       params.table = {};
     }
   }
+}
+
+function sanitizeSolo(raw: any, warnings: string[]): NonNullable<GameManifest["solo_config"]> {
+  const model = raw?.model === "automa" ? "automa" : "byos";
+  const out: NonNullable<GameManifest["solo_config"]> = { model };
+  if (Array.isArray(raw?.solo_thresholds)) {
+    const list = raw.solo_thresholds.filter(
+      (t: any) => t && typeof t.min_score === "number" && Number.isFinite(t.min_score),
+    );
+    if (list.length !== raw.solo_thresholds.length) warnings.push("Pominięto progi solo bez liczbowego min_score.");
+    out.solo_thresholds = list
+      .map((t: any) => ({ min_score: t.min_score, label: typeof t.label === "string" ? t.label : `${t.min_score}+ pkt` }))
+      .sort((a: any, b: any) => a.min_score - b.min_score);
+  }
+  return out;
 }

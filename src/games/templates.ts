@@ -125,6 +125,14 @@ export const sevenWonders: GameManifest = {
 
 // ---------- Gra 3: Kaskadia ----------
 
+const HABITATS: [string, string][] = [
+  ["mountain", "Góry"],
+  ["forest", "Lasy"],
+  ["prairie", "Prerie"],
+  ["wetland", "Mokradła"],
+  ["river", "Rzeki"],
+];
+
 const habitat = (id: string, label: string): Row => ({
   id,
   label,
@@ -133,18 +141,14 @@ const habitat = (id: string, label: string): Row => ({
   module: "majority_ranking",
   params: {
     base_multiplier: 1,
-    // Nagrody za przewagę: do weryfikacji z instrukcją.
-    rewards_by_players: { "2": [2], "3+": [3, 2, 1] },
+    rewards_by_players: { "2": [2], "3+": [3, 1] },
     min_threshold: 1,
     tie_rule: "split_floor",
   },
 });
 
 export const cascadia: GameManifest = {
-  meta: meta("cascadia", "Kaskadia", 1, 4, {
-    original_title: "Cascadia",
-    source_notes: "Nagrody za przewagę siedlisk do weryfikacji z instrukcją.",
-  }),
+  meta: meta("cascadia", "Kaskadia", 2, 4, { original_title: "Cascadia" }),
   rules: {
     win_condition: "highest",
     tie_breakers: [
@@ -152,14 +156,7 @@ export const cascadia: GameManifest = {
     ],
   },
   rows: [
-    {
-      id: "bear",
-      label: "Niedźwiedź",
-      group: "Zwierzęta",
-      module: "direct_sum",
-      params: { input_mode: "single", allow_negative: false },
-    },
-    ...["salmon:Łosoś", "hawk:Jastrząb", "elk:Jeleń", "fox:Lis"].map((s) => {
+    ...["bear:Niedźwiedź", "salmon:Łosoś", "hawk:Jastrząb", "elk:Jeleń", "fox:Lis"].map((s) => {
       const [id, label] = s.split(":");
       return {
         id,
@@ -169,14 +166,40 @@ export const cascadia: GameManifest = {
         params: { input_mode: "single", allow_negative: false },
       } as Row;
     }),
-    habitat("mountain", "Góry"),
-    habitat("forest", "Lasy"),
-    habitat("prairie", "Prerie"),
-    habitat("wetland", "Mokradła"),
-    habitat("river", "Rzeki"),
+    ...HABITATS.map(([id, label]) => habitat(id, label)),
     ratio("nature_tokens", "Szyszki (żetony natury)", 1, 1),
   ],
   manual_bonus: MANUAL,
+};
+
+/** Solo: brak przewag; 1 pkt za kafelek i +2 pkt, gdy siedlisko ma co najmniej 7 kafelków. */
+const SOLO_HABITAT_TABLE: Record<string, number> = { "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 9 };
+
+export const cascadiaSolo: RulePatch = {
+  patch_id: "cascadia-solo",
+  target_game_id: "cascadia",
+  type: "solo",
+  title: "Tryb solo",
+  priority: 90,
+  exclusive_group: null,
+  operations: {
+    modify_meta: { players: { min: 1, max: 1 } },
+    replace_row: HABITATS.map(([id, label]) => ({
+      row_id: id,
+      row: {
+        id,
+        label,
+        group: "Siedliska",
+        hint: "Rozmiar największego obszaru siedliska: 1 pkt za kafelek, +2 pkt przy 7 lub więcej kafelkach.",
+        module: "tiered_table",
+        params: { mode: "single_lookup", table: SOLO_HABITAT_TABLE, overflow_rule: "linear_extra", overflow_points: 1 },
+      } as Row,
+    })),
+    solo_config: {
+      model: "byos",
+      solo_thresholds: [60, 70, 80, 90, 100, 110].map((min_score) => ({ min_score, label: `${min_score}+ pkt` })),
+    },
+  },
 };
 
 // ---------- Gra 4: Azul ----------
@@ -252,39 +275,59 @@ export const ticketToRide: GameManifest = {
 
 // ---------- Gra 6: Zwierzęce Rewolucje (+ Jadłowózki) ----------
 
+const FRIENDLY_TIE = { rewards: [1], min_threshold: 1, tie_rule: "full_each_keep_next" } as const;
+
 const dish = (n: number): Row => ({
   id: `dish_${n}`,
   label: `Danie ${n}`,
   group: "Posiłek dla Krytyka",
-  hint: "Wartość dania po uwzględnieniu przypraw. Wygrywa najlepsza wersja dania.",
+  hint: "Wartość dania po uwzględnieniu przypraw. Najlepsze danie w kategorii: 1★ (każdy remisujący też 1★).",
   module: "majority_ranking",
-  // Wartości nagród orientacyjne, do weryfikacji z instrukcją.
-  params: { rewards: [3, 1], min_threshold: 1, tie_rule: "split_floor" },
+  params: { ...FRIENDLY_TIE },
 });
 
 export const critterKitchen: GameManifest = {
-  meta: meta("critter-kitchen", "Zwierzęce Rewolucje", 1, 5, {
-    original_title: "Critter Kitchen",
-    source_notes:
-      "Nagrody za dania i premia za komplet menu są orientacyjne i wymagają weryfikacji z instrukcją.",
-  }),
+  meta: meta("critter-kitchen", "Zwierzęce Rewolucje", 1, 5, { original_title: "Critter Kitchen" }),
   rules: { win_condition: "highest", tie_breakers: [] },
   rows: [
     {
       id: "challenges",
       label: "Dania Wyzwania",
-      hint: "Gwiazdki po 3. rundzie (Wyzwania I) i po 6. rundzie (Wyzwania II).",
+      hint: "Gwiazdki po 3. rundzie (Wyzwania I) i po 6. rundzie (Wyzwania II). Progi: 6+ = 1★, 12+ = 2★, 21+ = 4★.",
       module: "round_tracker",
       params: {
         rounds: 2,
         round_label_prefix: "Wyzwania",
+        round_labels: ["Wyzwania I", "Wyzwania II"],
         sub_module: "direct_sum",
         sub_params: { input_mode: "additive_list", allow_negative: false },
       },
     },
     ...[1, 2, 3, 4, 5, 6, 7].map(dish),
-    { id: "full_menu", label: "Komplet 7-daniowego menu", group: "Posiłek dla Krytyka", module: "boolean_bonus", params: { points: 5, exclusive: false } },
+    {
+      id: "full_menu",
+      label: "Pełne 7-daniowe menu",
+      group: "Posiłek dla Krytyka",
+      hint: "1★ za skompletowanie wszystkich 7 dań.",
+      module: "boolean_bonus",
+      params: { points: 1, exclusive: false },
+    },
+    {
+      id: "soup",
+      label: "Pozostała zupa / krem",
+      group: "Posiłek dla Krytyka",
+      hint: "Wartość pozostałej zupy lub kremu. Największa: 1★ (każdy remisujący też 1★).",
+      module: "majority_ranking",
+      params: { ...FRIENDLY_TIE },
+    },
     addList("critic_rumors", "Plotki i wymagania Krytyka", "Sprawdź wylosowane w tej partii karty Plotek i Krytyka."),
+    {
+      id: "critic_track",
+      label: "Tor wartości Posiłku dla Krytyka",
+      group: "Posiłek dla Krytyka",
+      module: "direct_sum",
+      params: { input_mode: "single", allow_negative: false },
+    },
   ],
   manual_bonus: MANUAL,
 };
@@ -299,7 +342,7 @@ export const critterKitchenFoodTrucks: RulePatch = {
   operations: {
     modify_meta: { players: { max: 7 } },
     add_rows: [
-      { after_row_id: "critic_rumors", row: addList("food_truck_bonus", "Premie z wózków", "Opcjonalne punkty z Jadłowózków.") },
+      { after_row_id: "critic_track", row: addList("food_truck_bonus", "Premie z wózków", "Opcjonalne punkty z Jadłowózków.") },
     ],
   },
 };
@@ -358,6 +401,7 @@ export const STARTER_GAMES: GameManifest[] = [
 export const STARTER_PATCHES: RulePatch[] = [
   wingspanOceania,
   wingspanEurope,
+  cascadiaSolo,
   critterKitchenFoodTrucks,
   sandcastlesBasic,
   sandcastlesAdvanced,

@@ -110,15 +110,57 @@ describe("Gra 3: Kaskadia", () => {
       }),
       T.cascadia,
     );
-    assert.deepEqual([res.breakdown.a.mountain, res.breakdown.b.mountain, res.breakdown.c.mountain], [9, 5, 5]);
-    assert.deepEqual([res.breakdown.a.wetland, res.breakdown.b.wetland, res.breakdown.c.wetland], [4, 4, 4]);
-    assert.deepEqual(res.totals, { a: 50, b: 41, c: 49 });
+    // Góry: a 1. (6+3); b i c remis o 2. miejsce: floor(1/2) = 0.
+    assert.deepEqual([res.breakdown.a.mountain, res.breakdown.b.mountain, res.breakdown.c.mountain], [9, 4, 4]);
+    // Mokradła: remis 3-osobowy o 1.: floor((3+1+0)/3) = 1.
+    assert.deepEqual([res.breakdown.a.wetland, res.breakdown.b.wetland, res.breakdown.c.wetland], [3, 3, 3]);
+    // Lasy: b 1. (5+3), a 2. (3+1), c 3. (2).
+    assert.deepEqual([res.breakdown.a.forest, res.breakdown.b.forest, res.breakdown.c.forest], [4, 8, 2]);
+    assert.deepEqual(res.totals, { a: 47, b: 39, c: 46 });
   });
   it("2 graczy: skalowanie nagród (2 vs 3+)", () => {
     const win = calculateMatch(stateOf({ a: { mountain: 6 }, b: { mountain: 4 } }), T.cascadia);
     assert.deepEqual([win.breakdown.a.mountain, win.breakdown.b.mountain], [8, 4]);
     const tie = calculateMatch(stateOf({ a: { mountain: 4 }, b: { mountain: 4 } }), T.cascadia);
     assert.deepEqual([tie.breakdown.a.mountain, tie.breakdown.b.mountain], [5, 5]);
+  });
+  it("remis dwóch graczy o 1. miejsce przy 3+ graczach: po 2 pkt, bez 2. miejsca", () => {
+    const res = calculateMatch(stateOf({ a: { river: 5 }, b: { river: 5 }, c: { river: 3 } }), T.cascadia);
+    assert.deepEqual([res.breakdown.a.river, res.breakdown.b.river, res.breakdown.c.river], [7, 7, 3]);
+  });
+  it("tryb solo: brak przewag, +2 za siedlisko >= 7, ranga z progów", () => {
+    const m = composeManifest(T.cascadia, [T.cascadiaSolo]);
+    assert.deepEqual(m.meta.players, { min: 1, max: 1 });
+    assert.deepEqual(m.rows.map((r) => r.id), T.cascadia.rows.map((r) => r.id));
+    const solo = calculateMatch(
+      stateOf(
+        { me: { ...animals(10, 12, 8, 9, 6), mountain: 7, forest: 9, prairie: 6, wetland: 3, river: 0, nature_tokens: 4 } },
+      ),
+      m,
+    );
+    // Siedliska: 7 -> 9, 9 -> 11, 6 -> 6, 3 -> 3, 0 -> 0
+    assert.deepEqual(
+      ["mountain", "forest", "prairie", "wetland", "river"].map((h) => solo.breakdown.me[h]),
+      [9, 11, 6, 3, 0],
+    );
+    assert.equal(solo.totals.me, 45 + 29 + 4);
+    assert.equal(solo.solo?.achieved?.min_score, 70);
+    assert.equal(solo.solo?.next?.min_score, 80);
+  });
+  it("solo: brak rangi poniżej 60, najwyższa ranga bez kolejnego progu, rekord osobisty", () => {
+    const m = composeManifest(T.cascadia, [T.cascadiaSolo]);
+    const low = calculateMatch(stateOf({ me: { bear: 10 } }), m);
+    assert.equal(low.solo?.achieved, null);
+    assert.equal(low.solo?.next?.min_score, 60);
+    const st = stateOf({ me: { bear: 120 } });
+    st.solo_personal_best = 100;
+    const high = calculateMatch(st, m);
+    assert.equal(high.solo?.achieved?.min_score, 110);
+    assert.equal(high.solo?.next, null);
+    assert.equal(high.solo?.beat_personal_best, true);
+  });
+  it("bez nakładki solo silnik nie zwraca wyniku solo", () => {
+    assert.equal(calculateMatch(stateOf({ a: {}, b: {} }), T.cascadia).solo, undefined);
   });
   it("remis rozstrzygają szyszki automatycznie", () => {
     const res = calculateMatch(
@@ -190,18 +232,23 @@ describe("Gra 6: Zwierzęce Rewolucje + Jadłowózki", () => {
     assert.equal(withExp.meta.players.max, 7);
     assert.equal(calculateMatch(stateOf(six), withExp).warnings.length, 0);
   });
-  it("wyzwania, najlepsze dania, komplet menu, plotki i wózki", () => {
+  it("wyzwania, najlepsze dania, komplet menu, zupa, plotki, tor i wózki", () => {
     const m = composeManifest(T.critterKitchen, [T.critterKitchenFoodTrucks]);
-    assert.equal(m.rows[m.rows.findIndex((r) => r.id === "critic_rumors") + 1].id, "food_truck_bonus");
+    assert.equal(m.rows[m.rows.length - 1].id, "food_truck_bonus");
     const res = calculateMatch(
       stateOf({
-        a: { challenges: [[1, 2], [3]], dish_1: 5, dish_2: 2, full_menu: true, critic_rumors: [2, -1], food_truck_bonus: [1] },
-        b: { dish_1: 3, dish_2: 2 },
+        a: { challenges: [[1, 2], [3]], dish_1: 5, dish_2: 2, full_menu: true, soup: 3, critic_rumors: [2], critic_track: 10, food_truck_bonus: [1] },
+        b: { dish_1: 3, dish_2: 2, soup: 3, critic_track: 4 },
       }),
       m,
     );
-    // a: 6 (wyzwania) + 3 (danie 1) + 2 (danie 2, remis) + 5 (menu) + 2 (plotki) + 1 (wózek) = 19; b: 1 + 2 = 3
-    assert.deepEqual(res.totals, { a: 19, b: 3 });
+    // a: 6 + 1 (danie 1) + 1 (danie 2, remis) + 1 (menu) + 1 (zupa, remis) + 2 + 10 + 1 = 23
+    // b: 0 + 1 (danie 2) + 1 (zupa) + 4 = 6
+    assert.deepEqual(res.totals, { a: 23, b: 6 });
+  });
+  it("remisy przyjazne: 3 graczy z równym daniem dostaje po 1★, następny 0", () => {
+    const res = calculateMatch(stateOf({ a: { dish_3: 4 }, b: { dish_3: 4 }, c: { dish_3: 4 }, d: { dish_3: 2 } }), T.critterKitchen);
+    assert.deepEqual(["a", "b", "c", "d"].map((p) => res.breakdown[p].dish_3), [1, 1, 1, 0]);
   });
 });
 

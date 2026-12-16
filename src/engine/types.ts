@@ -126,6 +126,8 @@ export interface MatchState {
   manual_bonuses?: Record<string, ManualBonusEntry[]>;
   /** Wpisy do remisów, które nie mają source_row_id: tie_breaker_inputs[tieBreakerId][playerId]. */
   tie_breaker_inputs?: Record<string, Record<string, number>>;
+  /** Rekord osobisty w trybie solo (BYOS), do porównania z wynikiem. */
+  solo_personal_best?: number;
   /** Kopia użytego manifestu zapisywana przy archiwizacji partii. */
   manifest_snapshot?: GameManifest;
 }
@@ -135,6 +137,17 @@ export interface RankingEntry {
   total: number;
   /** Miejsce (1-based); równe miejsca przy nierozstrzygniętym remisie. */
   place: number;
+}
+
+export interface SoloResult {
+  player_id: string;
+  score: number;
+  /** Najwyższy osiągnięty próg rangi (null, jeśli żaden). */
+  achieved: SoloThreshold | null;
+  /** Następny próg do zdobycia (null, jeśli osiągnięto najwyższy). */
+  next: SoloThreshold | null;
+  personal_best?: number;
+  beat_personal_best?: boolean;
 }
 
 export interface MatchResult {
@@ -148,4 +161,6 @@ export interface MatchResult {
   /** Kryteria remisowe bez danych, o które trzeba dopytać graczy. */
   missing_tie_breaker_ids: string[];
   warnings: string[];
+  /** Wynik trybu solo, gdy manifest ma solo_config z progami i przy stole jest jeden człowiek. */
+  solo?: SoloResult;
 }
