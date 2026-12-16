@@ -8,7 +8,7 @@ import type { MatchRecord } from "./match.ts";
 const DB_NAME = "kalkulator-punktow";
 const DB_VERSION = 1;
 /** Podnieś, gdy zmieniają się szablony startowe: zaktualizuje rekordy pochodzące z pakietu. */
-export const STARTER_PACK_VERSION = 2;
+export const STARTER_PACK_VERSION = 3;
 
 export type Origin = "starter" | "user";
 export interface ManifestRecord {
@@ -45,8 +45,10 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface AiSettings {
   gemini_api_key: string;
   gemini_model: string;
+  /** Oszczędny tryb: wyłącza / ogranicza „myślenie” modelu (tańsza czysta ekstrakcja). */
+  economy_mode: boolean;
 }
-export const DEFAULT_AI_SETTINGS: AiSettings = { gemini_api_key: "", gemini_model: DEFAULT_GEMINI_MODEL };
+export const DEFAULT_AI_SETTINGS: AiSettings = { gemini_api_key: "", gemini_model: DEFAULT_GEMINI_MODEL, economy_mode: true };
 
 /** Rekordy tabeli settings, które nigdy nie trafiają do eksportu (klucze API, szkice). */
 export const SECRET_SETTINGS_KEYS = ["ai", "draft"] as const;
@@ -210,6 +212,24 @@ export class Db {
     else tx.objectStore("patches").delete(id);
     await done(tx);
     return starter ? "restored" : "deleted";
+  }
+
+  async listAllPatches(): Promise<RulePatch[]> {
+    return (await this.all<PatchRecord>("patches")).map((r) => r.patch);
+  }
+
+  /** Zapis wyniku scalania (Merge) w jednej transakcji: wszystko albo nic. */
+  async importMerged(r: { games: GameManifest[]; patches: RulePatch[]; matches: MatchRecord[]; players: { id: string; name: string; last_used: string }[] }): Promise<void> {
+    const known = new Map((await this.listPlayers()).map((p) => [p.name.toLowerCase(), p]));
+    const tx = this.db.transaction(["manifests", "patches", "matches", "players"], "readwrite");
+    for (const g of r.games) tx.objectStore("manifests").put({ id: g.meta.game_id, origin: "user", manifest: g });
+    for (const p of r.patches) tx.objectStore("patches").put({ id: p.patch_id, origin: "user", patch: p });
+    for (const m of r.matches) tx.objectStore("matches").put(m);
+    for (const p of r.players) {
+      if (known.has(p.name.toLowerCase())) continue;
+      tx.objectStore("players").put({ id: p.id, name: p.name, last_used: p.last_used || new Date().toISOString() });
+    }
+    await done(tx);
   }
 
   // ---------- partie ----------

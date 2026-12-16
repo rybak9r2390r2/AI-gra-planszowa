@@ -61,7 +61,7 @@ const nectarRow = (id: string, label: string): Row => ({
   label,
   group: "Nektar (Oceania)",
   module: "majority_ranking",
-  params: { rewards: [5, 2, 0], min_threshold: 1, tie_rule: "split_floor" },
+  params: { rewards: [5, 2, 0], min_threshold: 1, tie_rule: "split_floor", base_multiplier: 0 },
 });
 
 export const wingspanOceania: RulePatch = {
@@ -275,7 +275,7 @@ export const ticketToRide: GameManifest = {
 
 // ---------- Gra 6: Zwierzęce Rewolucje (+ Jadłowózki) ----------
 
-const FRIENDLY_TIE = { rewards: [1], min_threshold: 1, tie_rule: "full_each_keep_next" } as const;
+const FRIENDLY_TIE = { rewards: [1], min_threshold: 1, tie_rule: "full_each_keep_next", base_multiplier: 0 } as const;
 
 const dish = (n: number): Row => ({
   id: `dish_${n}`,

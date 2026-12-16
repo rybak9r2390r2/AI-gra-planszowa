@@ -7,6 +7,19 @@ import { importView, manageView, reviewView } from "./aiViews.ts";
 import { Db, DEFAULT_AI_SETTINGS } from "./db.ts";
 import type { AiSettings, GameInfo, PlayerRecord, Settings } from "./db.ts";
 import { prepareAttachment } from "./media.ts";
+import { RenderGate } from "./renderGate.ts";
+import { applyMerge, backupBundle, bundleFileName, gameBundle, parseBundle, planMerge, setAllConflicts, setDecision } from "../share/bundle.ts";
+import type { Bundle, Decision, ItemKind, MatchLike, MergeItem } from "../share/bundle.ts";
+import { extractImportPayload, packJson, unpackJson } from "../share/codec.ts";
+import { encodeQr, QrTooLongError, qrToSvg } from "../share/qr.ts";
+import { importDataView, shareView, statsView } from "./shareViews.ts";
+import { computeStats } from "./stats.ts";
+import type { Stats, StatsFilter } from "./stats.ts";
+import { applyVoice, parseVoice } from "./voice.ts";
+import type { VoiceCommand } from "./voice.ts";
+import { listenOnce, speechSupported } from "./speech.ts";
+import { canvasToPng, drawPodium, podiumFileName, podiumModel } from "./podium.ts";
+import { exportableSettings } from "./db.ts";
 import { initialBuffer } from "./controls.ts";
 import { clear, h } from "./dom.ts";
 import * as M from "./match.ts";
@@ -18,6 +31,10 @@ type Route =
   | { name: "import"; baseId: string | null }
   | { name: "review" }
   | { name: "edit"; kind: "game" | "patch"; id: string }
+  | { name: "share"; gameId: string }
+  | { name: "import-data" }
+  | { name: "incoming"; payload: string }
+  | { name: "stats" }
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
   | { name: "results"; matchId: string };
@@ -82,9 +99,26 @@ interface Ui {
   fieldErrors: Record<string, string>;
   manage: { game: GameManifest; info: GameInfo; patches: { patch: RulePatch; info: GameInfo }[] } | null;
   toast: string;
+  share: { game: GameManifest; patches: RulePatch[]; patchCount: number; link: string; qrSvg: string; qrError: string } | null;
+  importer: { bundle: Bundle | null; warnings: string[]; plan: MergeItem[]; source: string; error: string; linkInput: string } | null;
+  stats: { filter: StatsFilter; data: Stats | null };
+  voice: VoiceUi;
+  podium: { url: string; blob: Blob; name: string } | null;
+}
+
+export interface VoiceUi {
+  supported: boolean;
+  listening: boolean;
+  /** Tekst na żywo / rozpoznany. */
+  heard: string;
+  /** Polecenie czekające na zatwierdzenie (żółty pasek). */
+  pending: { cmd: VoiceCommand; value: unknown; label: string; preview: string; points: number } | null;
+  error: string;
 }
 
 export function parseRoute(hash: string): Route {
+  const incoming = /^#\/?import=([A-Za-z0-9_-]+)/.exec(hash);
+  if (incoming) return { name: "incoming", payload: incoming[1] };
   const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (parts[0] === "new" && parts[1]) return { name: "setup", gameId: parts[1] };
   if (parts[0] === "play" && parts[1]) return { name: "play", matchId: parts[1] };
@@ -93,6 +127,9 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "ai" && parts[1] === "new") return { name: "import", baseId: null };
   if (parts[0] === "ai" && parts[1] === "patch" && parts[2]) return { name: "import", baseId: parts[2] };
   if (parts[0] === "review") return { name: "review" };
+  if (parts[0] === "share" && parts[1]) return { name: "share", gameId: parts[1] };
+  if (parts[0] === "import-data") return { name: "import-data" };
+  if (parts[0] === "stats") return { name: "stats" };
   if (parts[0] === "edit" && (parts[1] === "game" || parts[1] === "patch") && parts[2]) return { name: "edit", kind: parts[1], id: parts[2] };
   return { name: "home" };
 }
@@ -104,7 +141,8 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "" };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null };
+  private stopListening: (() => void) | null = null;
   aiSettings: AiSettings = { ...DEFAULT_AI_SETTINGS };
   private aiAbort: AbortController | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,23 +167,11 @@ export class App {
 
   // ---------- routing ----------
 
-  /** W trakcie przygotowania ekranu render() czeka (np. sygnał „offline gotowy” z Service Workera). */
-  private navigating = 0;
+  private readonly gate = new RenderGate(() => this.draw());
 
   async navigate(): Promise<void> {
-    this.navigating++;
-    try {
-      await this.navigateInner();
-    } finally {
-      this.navigating--;
-    }
-    if (!this.navigating && this.pendingRender) {
-      this.pendingRender = false;
-      this.render();
-    }
+    await this.gate.during(() => this.navigateInner());
   }
-
-  private pendingRender = false;
 
   private async navigateInner(): Promise<void> {
     const route = parseRoute(location.hash);
@@ -171,6 +197,17 @@ export class App {
       } else if (route.name === "edit") {
         await this.openEditor(route.kind, route.id);
         return;
+      } else if (route.name === "share") {
+        if (!(await this.prepareShare(route.gameId))) return;
+      } else if (route.name === "incoming") {
+        await this.loadFromPayload(route.payload, "link");
+        location.replace("#/import-data"); // ładunek nie zostaje w historii przeglądarki
+        return;
+      } else if (route.name === "import-data") {
+        this.ui.importer ??= { bundle: null, warnings: [], plan: [], source: "", error: "", linkInput: "" };
+      } else if (route.name === "stats") {
+        this.matches = await this.db.listMatches();
+        this.ui.stats.data = computeStats(this.matches, this.ui.stats.filter);
       } else {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -178,6 +215,8 @@ export class App {
           return;
         }
         if (prevMatch !== m.match_id) this.ui.step = 0;
+        this.cancelVoice(false);
+        this.clearPodium();
         this.match = m;
         if (route.name === "results") this.matches = await this.db.listMatches();
         this.recalc();
@@ -187,14 +226,9 @@ export class App {
       this.fatal(e);
       return;
     }
-    this.navigating--;
-    try {
-      this.render();
-    } finally {
-      this.navigating++;
-    }
-    this.syncWakeLock();
     window.scrollTo(0, 0);
+    this.render(); // wykona się raz, po zakończeniu nawigacji (RenderGate)
+    this.syncWakeLock();
   }
 
   private async prepareSetup(gameId: string): Promise<void> {
@@ -220,11 +254,10 @@ export class App {
   // ---------- renderowanie ----------
 
   render(): void {
-    if (this.navigating) {
-      this.pendingRender = true;
-      return;
-    }
-    this.pendingRender = false;
+    this.gate.request();
+  }
+
+  private draw(): void {
     document.documentElement.dataset.theme = this.settings.theme;
     const scrollY = window.scrollY;
     clear(this.root);
@@ -254,7 +287,17 @@ export class App {
         view = reviewView(this);
         break;
       case "edit":
+      case "incoming":
         return;
+      case "share":
+        view = shareView(this);
+        break;
+      case "import-data":
+        view = importDataView(this);
+        break;
+      case "stats":
+        view = statsView(this);
+        break;
     }
     this.root.appendChild(view);
     if (this.ui.toast) this.root.appendChild(h("div", { class: "toast", role: "status", "data-testid": "toast" }, this.ui.toast));
@@ -362,6 +405,303 @@ export class App {
       this.render();
     }, 3500);
     this.render();
+  }
+
+  // ---------- pliki i schowek ----------
+
+  downloadBlob(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = h("a", { href: url, download: name, style: "display:none" });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  private downloadJson(value: unknown, name: string): void {
+    this.downloadBlob(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }), name);
+  }
+
+  async copyText(text: string, okMsg: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast(okMsg);
+    } catch {
+      this.toast("Nie udało się skopiować. Zaznacz tekst i skopiuj ręcznie.");
+    }
+  }
+
+  // ---------- Udostępnianie gry: link + QR + .json ----------
+
+  private async prepareShare(gameId: string): Promise<boolean> {
+    const game = await this.db.getGame(gameId);
+    if (!game) {
+      location.hash = "#/";
+      return false;
+    }
+    const patches = await this.db.patchesFor(gameId);
+    const payload = await packJson(gameBundle(game, patches));
+    const link = `${location.origin}${location.pathname}#import=${payload}`;
+    let qrSvg = "";
+    let qrError = "";
+    try {
+      // Poziom M (15% odporności), a gdy się nie zmieści: L (7%).
+      let qr;
+      try {
+        qr = encodeQr(link, { ecc: "M" });
+      } catch (e) {
+        if (!(e instanceof QrTooLongError)) throw e;
+        qr = encodeQr(link, { ecc: "L" });
+      }
+      qrSvg = qrToSvg(qr, { title: `Kod QR: ${game.meta.title}` });
+    } catch (e) {
+      qrError = e instanceof QrTooLongError ? "Szablon jest za duży na jeden kod QR. Użyj linku albo pliku .json." : (e as Error).message;
+    }
+    this.ui.share = { game, patches, patchCount: patches.length, link, qrSvg, qrError };
+    return true;
+  }
+
+  downloadGameJson(): void {
+    const st = this.ui.share;
+    if (!st) return;
+    const b = gameBundle(st.game, st.patches);
+    this.downloadJson(b, bundleFileName(b));
+  }
+
+  async exportBackup(): Promise<void> {
+    const [games, patches, matches, players, settings] = await Promise.all([
+      this.db.listGames(),
+      this.db.listAllPatches(),
+      this.db.listMatches(),
+      this.db.listPlayers(),
+      this.db.exportSettings(),
+    ]);
+    const app = exportableSettings(settings).find((r) => r.key === "app")?.value as Record<string, unknown> | undefined;
+    const b = backupBundle({ games, patches, matches: matches as unknown as MatchLike[], players, settings: app ?? {} });
+    this.downloadJson(b, bundleFileName(b));
+    this.toast(`Kopia zapasowa: ${games.length} gier, ${matches.length} partii. Bez klucza API.`);
+  }
+
+  // ---------- Import ze scalaniem ----------
+
+  private async existing() {
+    const [games, patches, matches, players] = await Promise.all([this.db.listGames(), this.db.listAllPatches(), this.db.listMatches(), this.db.listPlayers()]);
+    return { games, patches, matches: matches as unknown as MatchLike[], players };
+  }
+
+  private async loadBundle(raw: unknown, source: string): Promise<void> {
+    const linkInput = this.ui.importer?.linkInput ?? "";
+    try {
+      const { bundle, warnings } = parseBundle(raw);
+      if (!bundle.games.length && !bundle.patches.length && !(bundle.matches ?? []).length) throw new Error("Plik nie zawiera gier ani partii.");
+      const plan = planMerge(bundle, await this.existing());
+      this.ui.importer = { bundle, warnings, plan, source, error: "", linkInput };
+    } catch (e) {
+      this.ui.importer = { bundle: null, warnings: [], plan: [], source, error: (e as Error).message, linkInput };
+    }
+  }
+
+  private async loadFromPayload(payload: string, source: string): Promise<void> {
+    try {
+      await this.loadBundle(await unpackJson(payload), source);
+    } catch (e) {
+      this.ui.importer = { bundle: null, warnings: [], plan: [], source, error: (e as Error).message, linkInput: this.ui.importer?.linkInput ?? "" };
+    }
+  }
+
+  async importFile(file: File | undefined): Promise<void> {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      this.ui.importer = { bundle: null, warnings: [], plan: [], source: file.name, error: "Plik jest za duży (limit 20 MB).", linkInput: "" };
+      return this.render();
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await file.text());
+    } catch {
+      this.ui.importer = { bundle: null, warnings: [], plan: [], source: file.name, error: "Plik nie jest poprawnym JSON-em.", linkInput: "" };
+      return this.render();
+    }
+    await this.loadBundle(raw, `plik ${file.name}`);
+    if (location.hash !== "#/import-data") location.hash = "#/import-data";
+    else this.render();
+  }
+
+  setImportLink(v: string): void {
+    this.ui.importer ??= { bundle: null, warnings: [], plan: [], source: "", error: "", linkInput: "" };
+    this.ui.importer.linkInput = v;
+  }
+
+  async importFromLinkInput(): Promise<void> {
+    const payload = extractImportPayload(this.ui.importer?.linkInput ?? "");
+    if (!payload) {
+      this.ui.importer = { ...(this.ui.importer ?? { bundle: null, warnings: [], plan: [], source: "", linkInput: "" }), error: "To nie wygląda na link do importu (brak #import=…)." };
+      return this.render();
+    }
+    await this.loadFromPayload(payload, "wklejony link");
+    this.render();
+  }
+
+  setMergeDecision(kind: ItemKind, id: string, d: Decision): void {
+    if (!this.ui.importer) return;
+    this.ui.importer.plan = setDecision(this.ui.importer.plan, kind, id, d);
+    this.render();
+  }
+
+  setAllConflicts(d: Decision): void {
+    if (!this.ui.importer) return;
+    this.ui.importer.plan = setAllConflicts(this.ui.importer.plan, d);
+    this.render();
+  }
+
+  cancelImport(): void {
+    this.ui.importer = null;
+    location.hash = "#/";
+  }
+
+  async runImport(): Promise<void> {
+    const st = this.ui.importer;
+    if (!st?.bundle) return;
+    const res = applyMerge(st.bundle, st.plan, await this.existing());
+    await this.db.importMerged({ ...res, matches: res.matches as unknown as M.MatchRecord[] });
+    if (st.bundle.settings && Object.keys(st.bundle.settings).length && st.bundle.kind === "backup") {
+      await this.saveSettings({ ...this.settings, ...(st.bundle.settings as Partial<Settings>) });
+    }
+    const { added, overwritten, skipped } = res.summary;
+    this.ui.importer = null;
+    this.ui.toast = `Zaimportowano: ${added} nowych, ${overwritten} nadpisanych, ${skipped} pominiętych.${res.orphans.length ? ` Bez gry bazowej: ${res.orphans.join(", ")}.` : ""}`;
+    const single = res.games.length === 1 && st.bundle.kind === "game" ? res.games[0].meta.game_id : null;
+    location.hash = single ? `#/game/${encodeURIComponent(single)}` : "#/";
+  }
+
+  // ---------- Statystyki ----------
+
+  setStatsFilter(f: StatsFilter): void {
+    this.ui.stats.filter = f;
+    this.ui.stats.data = computeStats(this.matches, f);
+    this.render();
+  }
+
+  // ---------- Karta podium ----------
+
+  clearPodium(): void {
+    if (this.ui.podium) URL.revokeObjectURL(this.ui.podium.url);
+    this.ui.podium = null;
+  }
+
+  async openPodium(): Promise<void> {
+    if (!this.match || !this.result) return;
+    const canvas = document.createElement("canvas");
+    drawPodium(canvas, podiumModel(this.match, this.result));
+    const blob = await canvasToPng(canvas);
+    this.clearPodium();
+    this.ui.podium = { url: URL.createObjectURL(blob), blob, name: podiumFileName(this.match) };
+    this.render();
+  }
+
+  async sharePodium(): Promise<void> {
+    const p = this.ui.podium;
+    if (!p) return;
+    const file = new File([p.blob], p.name, { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: this.match?.game_title });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    this.downloadBlob(p.blob, p.name);
+  }
+
+  // ---------- Dyktowanie ----------
+
+  private voiceContext() {
+    const rec = this.match!;
+    const rows = rec.manifest_snapshot.rows;
+    let currentRowId: string | undefined;
+    let currentPlayerId: string | undefined;
+    if (this.ui.sheet) {
+      currentRowId = this.ui.sheet.rowId;
+      currentPlayerId = this.ui.sheet.pid;
+    } else if (this.settings.view_mode === "step") {
+      currentRowId = rows[this.ui.step]?.id;
+    }
+    return { players: rec.players, rows: rows.map((r) => ({ id: r.id, label: r.label })), currentRowId, currentPlayerId };
+  }
+
+  startVoice(): void {
+    const v = this.ui.voice;
+    if (v.listening) {
+      this.stopListening?.();
+      return;
+    }
+    Object.assign(v, { listening: true, heard: "", pending: null, error: "" });
+    this.render();
+    this.stopListening = listenOnce({
+      interim: (t) => {
+        v.heard = t;
+        this.render();
+      },
+      final: (alts) => this.handleUtterance(alts),
+      error: (msg) => {
+        v.error = msg;
+        this.render();
+      },
+      end: () => {
+        v.listening = false;
+        this.stopListening = null;
+        this.render();
+      },
+    });
+  }
+
+  /** Wspólne dla mowy i testów: wybiera pierwszy wariant, który da się zrozumieć. */
+  handleUtterance(alternatives: string[]): void {
+    const v = this.ui.voice;
+    const rec = this.match;
+    if (!rec || rec.status !== "active") return;
+    v.heard = alternatives[0] ?? "";
+    let reason = "Nie zrozumiałem.";
+    for (const text of alternatives) {
+      const r = parseVoice(text, this.voiceContext());
+      if (!r.ok) {
+        reason = r.reason;
+        continue;
+      }
+      const row = rec.manifest_snapshot.rows.find((x) => x.id === r.cmd.rowId)!;
+      const a = applyVoice(row, M.getInput(rec, r.cmd.playerId, row.id), r.cmd.value);
+      if (!a.ok) {
+        reason = a.reason;
+        continue;
+      }
+      const trial = M.calculate(M.setInput(rec, r.cmd.playerId, row.id, a.value));
+      const player = rec.players.find((p) => p.id === r.cmd.playerId)!;
+      v.heard = text;
+      v.pending = { cmd: r.cmd, value: a.value, label: `${player.name} · ${row.label}`, preview: a.preview, points: trial.breakdown[player.id][row.id] };
+      v.error = "";
+      this.render();
+      return;
+    }
+    v.pending = null;
+    v.error = reason;
+    this.render();
+  }
+
+  confirmVoice(): void {
+    const p = this.ui.voice.pending;
+    if (!p) return;
+    this.ui.voice.pending = null;
+    this.ui.voice.heard = "";
+    this.update((r) => M.setInput(r, p.cmd.playerId, p.cmd.rowId, p.value));
+    if (this.ui.sheet?.rowId === p.cmd.rowId && this.ui.sheet.pid === p.cmd.playerId) this.ui.buffer = initialBuffer(this.match!.manifest_snapshot.rows.find((x) => x.id === p.cmd.rowId)!, p.value);
+    this.toast(`Zapisano: ${p.label}`);
+  }
+
+  cancelVoice(render = true): void {
+    this.stopListening?.();
+    Object.assign(this.ui.voice, { pending: null, heard: "", error: "" });
+    if (render) this.render();
   }
 
   // ---------- Biblioteka: zarządzanie szablonami ----------
@@ -495,7 +835,7 @@ export class App {
   }
 
   private provider(): GeminiProvider {
-    return new GeminiProvider({ apiKey: this.aiSettings.gemini_api_key, model: this.aiSettings.gemini_model });
+    return new GeminiProvider({ apiKey: this.aiSettings.gemini_api_key, model: this.aiSettings.gemini_model, economy: this.aiSettings.economy_mode });
   }
 
   async checkGemini(): Promise<void> {
@@ -665,6 +1005,7 @@ async function boot(): Promise<void> {
   }
   const app = new App(root, db, await db.getSettings());
   app.aiSettings = await db.getAiSettings();
+  app.ui.voice.supported = speechSupported();
   (globalThis as any).__app = app;
   window.addEventListener("hashchange", () => app.navigate());
   document.addEventListener("visibilitychange", () => app.syncWakeLock());

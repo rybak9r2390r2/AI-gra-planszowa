@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calculateMatch, composeManifest, sanitizeManifest } from "../src/engine/index.ts";
+import { calculateMatch, composeManifest, sanitizeManifest, sanitizePatch } from "../src/engine/index.ts";
 import * as T from "../src/games/templates.ts";
 import { stateOf } from "./helpers.ts";
 
@@ -15,6 +15,15 @@ describe("pakiet startowy", () => {
       assert.deepEqual(warnings, [], g.meta.game_id);
       assert.deepEqual(manifest.rows.map((r) => r.id), g.rows.map((r) => r.id));
       assert.deepEqual(sanitizeManifest(manifest).manifest, manifest, `idempotencja ${g.meta.game_id}`);
+    }
+  });
+  it("walidator nie zmienia żadnego szablonu ani nakładki z pakietu (forma kanoniczna)", () => {
+    for (const g of T.STARTER_GAMES) assert.deepEqual(sanitizeManifest(g).manifest, g, g.meta.game_id);
+    for (const p of T.STARTER_PATCHES) {
+      const base = T.STARTER_GAMES.find((g) => g.meta.game_id === p.target_game_id)!;
+      const r = sanitizePatch(p, base);
+      assert.deepEqual(r.patch, p, p.patch_id);
+      assert.deepEqual(r.warnings, [], p.patch_id);
     }
   });
   it("szablony są serializowalne do JSON bez strat", () => {

@@ -9,5 +9,5 @@
     "sourceMap": false,
     "removeComments": false
   },
-  "include": ["src/engine", "src/games", "src/ai", "src/app"]
+  "include": ["src/engine", "src/games", "src/ai", "src/share", "src/app"]
 }
