@@ -75,3 +75,21 @@ describe("statyczna kontrola db.ts", () => {
     assert.deepEqual(bad, [], `await wewnątrz transakcji readwrite w liniach: ${bad.join(", ")}`);
   });
 });
+
+describe("IndexedDB: partia z Asystentem Rozgrywki", () => {
+  it("zapis i odczyt flow_state (lista zdarzeń) w trybie restrykcyjnym; stan odtwarza się identycznie", async () => {
+    installFakeIndexedDB();
+    const db = await Db.open();
+    const game = (await db.getGame("azul"))!;
+    assert.ok(game.flow, "pakiet startowy v4 zawiera Asystenta dla Azula");
+    let rec = M.createMatch(game, [], [], [{ id: "p0", name: "Ala" }, { id: "p1", name: "Bob" }], new Date(), { assistant: true });
+    for (const e of [{ type: "COMPLETE_SETUP", firstPlayerId: "p1" }, { type: "PERFORM_ACTION", actionId: "wez_kafelki" }, { type: "ADJUST_VAR", varId: "podloga", delta: 1, playerId: "p1" }] as const) {
+      rec = M.flowDispatch(rec, e).rec;
+    }
+    await db.saveMatch(rec);
+    const back = (await db.getMatch(rec.match_id))!;
+    assert.deepEqual(back.flow_state, rec.flow_state);
+    assert.deepEqual(M.flowStateOf(back)!.state, M.flowStateOf(rec)!.state);
+    assert.equal(M.flowStateOf(back)!.state.player_vars.p1.podloga, 1);
+  });
+});

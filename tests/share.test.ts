@@ -26,13 +26,42 @@ describe("kodek linku (deflate-raw + Base64URL)", () => {
   });
   it("kompresja realnie zmniejsza szablon i mieści go w jednym kodzie QR", async () => {
     for (const g of T.STARTER_GAMES) {
-      const b = gameBundle(g, M.patchesFor(g.meta.game_id, T.STARTER_PATCHES));
+      const b = gameBundle(g, M.patchesFor(g.meta.game_id, T.STARTER_PATCHES), new Date(), { scoreOnly: true });
       const json = JSON.stringify(b).length;
       const link = `https://example.github.io/AI-gra-planszowa/#import=${await packJson(b)}`;
       assert.ok(link.length < json, `${g.meta.game_id}: ${link.length} < ${json}`);
       assert.ok(link.length <= byteCapacity(40, "L"), `${g.meta.game_id}: link ${link.length} B mieści się w QR`);
       encodeQr(link, { ecc: "L" });
     }
+  });
+  it("„Tylko punktacja” usuwa Asystenta z gry i nakładek; plik .json zawiera pełną grę", () => {
+    const patches = M.patchesFor("wingspan-base", T.STARTER_PATCHES);
+    const full = gameBundle(T.wingspanBase, patches);
+    const lean = gameBundle(T.wingspanBase, patches, new Date(), { scoreOnly: true });
+    assert.ok(full.games[0].flow);
+    assert.ok(full.patches.some((p) => p.operations.flow));
+    assert.equal(lean.games[0].flow, undefined);
+    assert.ok(lean.patches.every((p) => !p.operations.flow));
+    assert.deepEqual(lean.games[0].rows, T.wingspanBase.rows);
+    assert.ok(T.wingspanBase.flow, "oryginał nietknięty");
+  });
+  it("import „Tylko punktacja” zachowuje lokalnego Asystenta; zmiana punktacji nadal jest konfliktem", async () => {
+    const patches = M.patchesFor("wingspan-base", T.STARTER_PATCHES);
+    const lean = (await unpackJson(await packJson(gameBundle(T.wingspanBase, patches, new Date(), { scoreOnly: true })))) as Bundle;
+    const { bundle } = parseBundle(lean);
+    assert.equal(bundle.score_only, true);
+    const ex: Existing = { games: [T.wingspanBase], patches, matches: [], players: [] };
+    const plan = planMerge(bundle, ex);
+    assert.ok(plan.every((i) => i.status === "identical"), "ta sama punktacja = już masz (mimo braku flow w linku)");
+    const edited = parseBundle(JSON.parse(JSON.stringify({ ...lean, games: [{ ...lean.games[0], meta: { ...lean.games[0].meta, title: "Skrzydła (dom)" } }] }))).bundle;
+    const plan2 = setAllConflicts(planMerge(edited, ex), "overwrite");
+    const res = applyMerge(edited, plan2, ex);
+    assert.equal(res.games[0].meta.title, "Skrzydła (dom)");
+    assert.deepEqual(res.games[0].flow, T.wingspanBase.flow, "Asystent z lokalnej wersji zostaje");
+    // Pełna paczka (.json) z Asystentem nadpisuje także Asystenta.
+    const full = parseBundle(JSON.parse(JSON.stringify(gameBundle({ ...T.wingspanBase, flow: undefined }, [])))).bundle;
+    const res2 = applyMerge(full, setAllConflicts(planMerge(full, ex), "overwrite"), ex);
+    assert.equal(res2.games[0].flow, undefined);
   });
   it("uszkodzony link, zła wersja, bomba kompresyjna", async () => {
     const good = await packJson({ a: 1 });

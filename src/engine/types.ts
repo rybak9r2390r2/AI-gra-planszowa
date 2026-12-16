@@ -1,4 +1,5 @@
 // Kontrakt danych: GameManifest (szablon gry) vs MatchState (stan partii).
+import type { FlowPatch, GameFlowSpec } from "./flowTypes.ts";
 
 export type ModuleName =
   | "direct_sum"
@@ -82,6 +83,8 @@ export interface GameManifest {
   };
   rows: Row[];
   manual_bonus: { enabled: boolean; label: string };
+  /** Opcjonalny Asystent Rozgrywki (przebieg tur). Brak = tryb „Tylko policz punkty”. */
+  flow?: GameFlowSpec;
   solo_config?: { model: "byos" | "automa"; solo_thresholds?: SoloThreshold[] };
 }
 
@@ -102,6 +105,8 @@ export interface RulePatch {
       players?: Partial<GameManifest["meta"]["players"]>;
     };
     solo_config?: NonNullable<GameManifest["solo_config"]>;
+    /** Zmiany przebiegu rozgrywki (Asystent). */
+    flow?: FlowPatch;
   };
 }
 

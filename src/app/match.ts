@@ -1,7 +1,7 @@
 // Logika partii bez DOM i bez IndexedDB: tworzenie partii, niemutujące zmiany wpisów,
 // wybór nakładek. Testowana w Node (tests/app-match.test.ts).
-import { calculateMatch, composeManifest } from "../engine/index.ts";
-import type { GameManifest, MatchResult, MatchState, Player, Row, RulePatch } from "../engine/index.ts";
+import { calculateMatch, composeManifest, dispatchFlow, EMPTY_PERSISTED, exportFlowToScoreSheet, replayFlow } from "../engine/index.ts";
+import type { FlowEvent, FlowResult, FlowState, GameManifest, MatchResult, MatchState, PersistedFlowState, Player, Row, RulePatch } from "../engine/index.ts";
 
 export type MatchStatus = "active" | "finished";
 
@@ -15,6 +15,11 @@ export interface MatchRecord extends MatchState {
   updated_at: string;
   finished_at?: string;
   manifest_snapshot: GameManifest;
+  /**
+   * Asystent Rozgrywki: lista zdarzeń (stan wylicza replayFlow). Brak = tryb „Tylko policz punkty”.
+   * Przebieg (flow) pochodzi z manifest_snapshot, więc edycja szablonu nie zmienia trwającej partii.
+   */
+  flow_state?: PersistedFlowState;
 }
 
 export function newId(prefix: string): string {
@@ -78,6 +83,7 @@ export function createMatch(
   available: RulePatch[],
   players: Player[],
   now: Date = new Date(),
+  o: { assistant?: boolean } = {},
 ): MatchRecord {
   const manifest = composeFor(game, selected, available);
   const err = validatePlayers(manifest, players);
@@ -100,6 +106,7 @@ export function createMatch(
     created_at: iso,
     updated_at: iso,
     manifest_snapshot: manifest,
+    ...(o.assistant && manifest.flow ? { flow_state: { ...EMPTY_PERSISTED, events: [] } } : {}),
   };
 }
 
@@ -236,4 +243,37 @@ export function soloPersonalBest(rec: MatchRecord, history: MatchRecord[]): numb
 export function calculateWithHistory(rec: MatchRecord, history: MatchRecord[]): MatchResult {
   const best = soloPersonalBest(rec, history);
   return calculateMatch(best === undefined ? rec : { ...rec, solo_personal_best: best }, rec.manifest_snapshot);
+}
+
+// ---------- Asystent Rozgrywki ----------
+
+export function hasAssistant(rec: MatchRecord): boolean {
+  return !!rec.flow_state && !!rec.manifest_snapshot.flow;
+}
+
+/** Stan Asystenta wyliczony z zapisanych zdarzeń (null, gdy partia jest bez Asystenta). */
+export function flowStateOf(rec: MatchRecord): { state: FlowState; skipped: number[] } | null {
+  if (!hasAssistant(rec)) return null;
+  return replayFlow(rec.manifest_snapshot.flow!, rec.players.map((p) => p.id), rec.flow_state!.events);
+}
+
+/** Jedno zdarzenie Asystenta (kliknięcie albo karta z czytnika). Odrzucone zdarzenie nie zmienia partii. */
+export function flowDispatch(rec: MatchRecord, event: FlowEvent, current?: FlowState): { rec: MatchRecord; result: FlowResult } {
+  if (!hasAssistant(rec)) throw new Error("Ta partia jest bez Asystenta Rozgrywki.");
+  const result = dispatchFlow(rec.manifest_snapshot.flow!, rec.players.map((p) => p.id), rec.flow_state!, event, current);
+  if (!result.ok) return { rec, result };
+  return { rec: touch(rec, { flow_state: result.persisted }), result };
+}
+
+/**
+ * Mostek do arkusza: wartości z Asystenta wypełniają odpowiadające im wiersze (pozostałe wpisy
+ * zostają). Gracz może je potem dowolnie poprawić w arkuszu.
+ */
+export function applyFlowToScoreSheet(rec: MatchRecord, state?: FlowState): MatchRecord {
+  if (!hasAssistant(rec)) return rec;
+  const st = state ?? flowStateOf(rec)!.state;
+  const exported = exportFlowToScoreSheet(rec.manifest_snapshot.flow!, st, rec.manifest_snapshot);
+  const inputs: MatchState["inputs"] = {};
+  for (const p of rec.players) inputs[p.id] = { ...(rec.inputs[p.id] ?? {}), ...(exported[p.id] ?? {}) };
+  return touch(rec, { inputs });
 }

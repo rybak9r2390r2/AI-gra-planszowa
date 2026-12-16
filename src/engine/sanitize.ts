@@ -2,6 +2,7 @@ import { cloneJson } from "./clone.ts";
 import { MODULE_NAMES } from "./types.ts";
 import type { GameManifest, ModuleName, Row, RulePatch, TieBreaker } from "./types.ts";
 import { composeManifest } from "./compose.ts";
+import { sanitizeFlow, sanitizeFlowPatch } from "./sanitizeFlow.ts";
 
 export interface SanitizeResult {
   manifest: GameManifest;
@@ -75,6 +76,10 @@ export function sanitizeManifest(input: unknown): SanitizeResult {
     manual_bonus: { enabled: true, label: str(raw.manual_bonus?.label) || "Korekty ręczne" },
     ...(raw.solo_config ? { solo_config: sanitizeSolo(raw.solo_config, warnings) } : {}),
   };
+  if (raw.flow) {
+    const flow = sanitizeFlow(raw.flow, warnings);
+    if (flow) manifest.flow = flow;
+  }
   return { manifest, warnings, id_map };
 }
 
@@ -480,6 +485,11 @@ export function sanitizePatch(input: unknown, base?: GameManifest): SanitizePatc
 
   if (ops.solo_config && typeof ops.solo_config === "object") {
     patch.operations.solo_config = sanitizeSolo(ops.solo_config, warnings);
+  }
+
+  if (ops.flow && typeof ops.flow === "object") {
+    const fp = sanitizeFlowPatch(ops.flow, warnings);
+    if (fp) patch.operations.flow = fp;
   }
 
   let composed: GameManifest | undefined;

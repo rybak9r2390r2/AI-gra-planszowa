@@ -28,6 +28,8 @@ export interface Bundle {
   players?: { id: string; name: string; last_used: string }[];
   /** Tylko bezpieczne ustawienia (motyw, widok...). Nigdy klucz API. */
   settings?: Record<string, unknown>;
+  /** Paczka „Tylko punktacja” (link/QR): bez Asystenta Rozgrywki; import zachowuje lokalny Asystent. */
+  score_only?: boolean;
 }
 
 /** Klucze, które nigdy nie mogą opuścić urządzenia (sprawdzane rekurencyjnie). */
@@ -45,14 +47,29 @@ export function stripSecrets<T>(value: T): T {
 
 const SAFE_SETTINGS = ["view_mode", "no_spoilers", "wake_lock", "theme"];
 
-export function gameBundle(game: GameManifest, patches: RulePatch[], now = new Date()): Bundle {
+/** Usuwa Asystenta Rozgrywki (flow) z gry i nakładek: „Tylko punktacja” (krótszy link i kod QR). */
+export function withoutFlow(game: GameManifest, patches: RulePatch[]): { game: GameManifest; patches: RulePatch[] } {
+  const { flow: _flow, ...g } = game;
+  return {
+    game: g,
+    patches: patches.map((p) => {
+      if (!p.operations.flow) return p;
+      const { flow: _f, ...ops } = p.operations;
+      return { ...p, operations: ops };
+    }),
+  };
+}
+
+export function gameBundle(game: GameManifest, patches: RulePatch[], now = new Date(), o: { scoreOnly?: boolean } = {}): Bundle {
+  const src = o.scoreOnly ? withoutFlow(game, patches) : { game, patches };
   return stripSecrets({
     format: BUNDLE_FORMAT,
     version: BUNDLE_VERSION,
     kind: "game",
     created_at: now.toISOString(),
-    games: [game],
-    patches: patches.filter((p) => p.target_game_id === game.meta.game_id),
+    games: [src.game],
+    patches: src.patches.filter((p) => p.target_game_id === game.meta.game_id),
+    ...(o.scoreOnly ? { score_only: true } : {}),
   });
 }
 
@@ -135,6 +152,7 @@ export function parseBundle(raw: unknown): ParsedBundle {
     }
   }
   const bundle: Bundle = { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, kind: r.kind === "backup" ? "backup" : "game", created_at: String(r.created_at ?? ""), games, patches };
+  if (r.score_only === true) bundle.score_only = true;
   if (Array.isArray(r.matches)) {
     bundle.matches = [];
     const seen = new Set<string>();
@@ -148,6 +166,11 @@ export function parseBundle(raw: unknown): ParsedBundle {
         continue;
       }
       seen.add(m.match_id);
+      const fs = (m as any).flow_state;
+      if (fs !== undefined && !(fs && typeof fs === "object" && Array.isArray(fs.events) && fs.events.every((e: any) => e && typeof e.type === "string"))) {
+        warnings.push("Pominięto uszkodzony zapis Asystenta Rozgrywki w partii (wyniki zostają).");
+        delete (m as any).flow_state;
+      }
       bundle.matches.push({ ...m, manifest_snapshot: sanitizeManifest(m.manifest_snapshot).manifest });
     }
   }
@@ -212,17 +235,30 @@ function normPatch(p: RulePatch | undefined, base: GameManifest | undefined): Ru
   }
 }
 
+/** Lokalna wersja, z którą porównujemy: przy paczce „Tylko punktacja” bez Asystenta (zostaje lokalny). */
+function comparable<T extends GameManifest | RulePatch>(x: T | undefined, scoreOnly: boolean | undefined): T | undefined {
+  if (!x || !scoreOnly) return x;
+  if ("meta" in x) {
+    const { flow: _f, ...rest } = x as GameManifest;
+    return rest as T;
+  }
+  const p = x as RulePatch;
+  if (!p.operations.flow) return x;
+  const { flow: _f, ...ops } = p.operations;
+  return { ...p, operations: ops } as T;
+}
+
 export function planMerge(bundle: Bundle, ex: Existing): MergeItem[] {
   const items: MergeItem[] = [];
   const push = (kind: ItemKind, id: string, title: string, mine: unknown, theirs: unknown, detail?: string) => {
     const status: ItemStatus = mine === undefined ? "new" : sameJson(mine, theirs) ? "identical" : "conflict";
     items.push({ kind, id, title, status, decision: status === "new" ? "add" : "skip", ...(detail ? { detail } : {}) });
   };
-  for (const g of bundle.games) push("game", g.meta.game_id, g.meta.title, normGame(ex.games.find((x) => x.meta.game_id === g.meta.game_id)), g);
+  for (const g of bundle.games) push("game", g.meta.game_id, g.meta.title, normGame(comparable(ex.games.find((x) => x.meta.game_id === g.meta.game_id), bundle.score_only)), g);
   for (const p of bundle.patches) {
     const gameTitle = bundle.games.find((g) => g.meta.game_id === p.target_game_id)?.meta.title ?? ex.games.find((g) => g.meta.game_id === p.target_game_id)?.meta.title ?? p.target_game_id;
     const base = ex.games.find((g) => g.meta.game_id === p.target_game_id) ?? bundle.games.find((g) => g.meta.game_id === p.target_game_id);
-    push("patch", p.patch_id, p.title, normPatch(ex.patches.find((x) => x.patch_id === p.patch_id), base), p, gameTitle);
+    push("patch", p.patch_id, p.title, normPatch(comparable(ex.patches.find((x) => x.patch_id === p.patch_id), bundle.score_only), base), p, gameTitle);
   }
   for (const m of bundle.matches ?? []) {
     const found = ex.matches.find((x) => x.match_id === m.match_id);
@@ -262,17 +298,28 @@ export function applyMerge(bundle: Bundle, items: MergeItem[], ex: Existing): Me
     const it = items.find((i) => i.kind === kind && i.id === id);
     return !!it && (it.decision === "add" || it.decision === "overwrite");
   };
-  const games = bundle.games.filter((g) => take("game", g.meta.game_id));
+  const keepFlow = <T extends GameManifest | RulePatch>(incoming: T, local: T | undefined): T => {
+    if (!bundle.score_only || !local) return incoming;
+    if ("meta" in incoming) {
+      const f = (local as GameManifest).flow;
+      return (f ? { ...incoming, flow: f } : incoming) as T;
+    }
+    const f = (local as RulePatch).operations.flow;
+    return (f ? { ...incoming, operations: { ...(incoming as RulePatch).operations, flow: f } } : incoming) as T;
+  };
+  const games = bundle.games.filter((g) => take("game", g.meta.game_id)).map((g) => keepFlow(g, ex.games.find((x) => x.meta.game_id === g.meta.game_id)));
   const knownGames = new Set([...ex.games.map((g) => g.meta.game_id), ...games.map((g) => g.meta.game_id)]);
   const orphans: string[] = [];
-  const patches = bundle.patches.filter((p) => {
-    if (!take("patch", p.patch_id)) return false;
-    if (!knownGames.has(p.target_game_id)) {
-      orphans.push(p.title);
-      return false;
-    }
-    return true;
-  });
+  const patches = bundle.patches
+    .filter((p) => {
+      if (!take("patch", p.patch_id)) return false;
+      if (!knownGames.has(p.target_game_id)) {
+        orphans.push(p.title);
+        return false;
+      }
+      return true;
+    })
+    .map((p) => keepFlow(p, ex.patches.find((x) => x.patch_id === p.patch_id)));
   const matches = (bundle.matches ?? []).filter((m) => take("match", m.match_id));
   const players = (bundle.players ?? []).filter((p) => take("player", p.id));
   const summary = { added: 0, overwritten: 0, skipped: 0 };
