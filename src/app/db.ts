@@ -1,5 +1,7 @@
 // Warstwa pamięci lokalnej: IndexedDB z 5 tabelami (manifests, patches, matches, players, settings).
 import type { GameManifest, RulePatch } from "../engine/index.ts";
+import type { Draft } from "../ai/draft.ts";
+import { DEFAULT_GEMINI_MODEL } from "../ai/gemini.ts";
 import { STARTER_GAMES, STARTER_PATCHES } from "../games/templates.ts";
 import type { MatchRecord } from "./match.ts";
 
@@ -38,6 +40,27 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   starter_pack_version: 0,
 };
+
+/** Ustawienia AI trzymane w osobnym rekordzie tabeli settings, żeby łatwo je wykluczyć z eksportu. */
+export interface AiSettings {
+  gemini_api_key: string;
+  gemini_model: string;
+}
+export const DEFAULT_AI_SETTINGS: AiSettings = { gemini_api_key: "", gemini_model: DEFAULT_GEMINI_MODEL };
+
+/** Rekordy tabeli settings, które nigdy nie trafiają do eksportu (klucze API, szkice). */
+export const SECRET_SETTINGS_KEYS = ["ai", "draft"] as const;
+
+/** Filtr dla przyszłego eksportu .json/QR: zostawia tylko rekordy bezpieczne do udostępnienia. */
+export function exportableSettings<T extends { key: string }>(records: T[]): T[] {
+  return records.filter((r) => !(SECRET_SETTINGS_KEYS as readonly string[]).includes(r.key));
+}
+
+export interface GameInfo {
+  origin: Origin;
+  /** Czy w pakiecie startowym istnieje oryginał o tym id (można przywrócić). */
+  has_starter: boolean;
+}
 
 type StoreName = "manifests" | "patches" | "matches" | "players" | "settings";
 
@@ -128,6 +151,67 @@ export class Db {
     return list.map((r) => r.patch).sort((a, b) => a.priority - b.priority || a.title.localeCompare(b.title, "pl"));
   }
 
+  async gameInfo(id: string): Promise<GameInfo | undefined> {
+    const r = (await req(this.db.transaction("manifests").objectStore("manifests").get(id))) as ManifestRecord | undefined;
+    if (!r) return undefined;
+    return { origin: r.origin, has_starter: STARTER_GAMES.some((g) => g.meta.game_id === id) };
+  }
+
+  async patchInfo(id: string): Promise<GameInfo | undefined> {
+    const r = (await req(this.db.transaction("patches").objectStore("patches").get(id))) as PatchRecord | undefined;
+    if (!r) return undefined;
+    return { origin: r.origin, has_starter: STARTER_PATCHES.some((p) => p.patch_id === id) };
+  }
+
+  async getPatch(id: string): Promise<RulePatch | undefined> {
+    const r = (await req(this.db.transaction("patches").objectStore("patches").get(id))) as PatchRecord | undefined;
+    return r?.patch;
+  }
+
+  async hasGame(id: string): Promise<boolean> {
+    return (await req(this.db.transaction("manifests").objectStore("manifests").count(id))) > 0;
+  }
+
+  async hasPatch(id: string): Promise<boolean> {
+    return (await req(this.db.transaction("patches").objectStore("patches").count(id))) > 0;
+  }
+
+  /** Zapis własnego szablonu (także poprawionej gry z pakietu: pakiet jej już nie nadpisze). */
+  async saveGame(m: GameManifest): Promise<void> {
+    await this.put("manifests", { id: m.meta.game_id, origin: "user", manifest: m });
+  }
+
+  async savePatch(p: RulePatch): Promise<void> {
+    await this.put("patches", { id: p.patch_id, origin: "user", patch: p });
+  }
+
+  /**
+   * Usuwa własną grę razem z jej własnymi nakładkami. Gra z pakietu startowego wraca do oryginału
+   * (jej nakładki zostają). Historia partii jest bezpieczna dzięki manifest_snapshot.
+   */
+  async deleteGame(id: string): Promise<"deleted" | "restored"> {
+    const starter = STARTER_GAMES.find((g) => g.meta.game_id === id);
+    const patches = (await this.patchesFor(id)).map((p) => p.patch_id);
+    const tx = this.db.transaction(["manifests", "patches"], "readwrite");
+    if (starter) {
+      tx.objectStore("manifests").put({ id, origin: "starter", manifest: starter });
+    } else {
+      tx.objectStore("manifests").delete(id);
+      for (const pid of patches) tx.objectStore("patches").delete(pid);
+    }
+    await done(tx);
+    return starter ? "restored" : "deleted";
+  }
+
+  async deletePatch(id: string): Promise<"deleted" | "restored"> {
+    const starter = STARTER_PATCHES.find((p) => p.patch_id === id);
+    const tx = this.db.transaction("patches", "readwrite");
+    if (starter) tx.objectStore("patches").put({ id, origin: "starter", patch: starter });
+    else tx.objectStore("patches").delete(id);
+    await done(tx);
+    return starter ? "restored" : "deleted";
+  }
+
   // ---------- partie ----------
 
   async saveMatch(m: MatchRecord): Promise<void> {
@@ -185,5 +269,36 @@ export class Db {
 
   async saveSettings(s: Settings): Promise<void> {
     await this.put("settings", { key: "app", value: s });
+  }
+
+  // ---------- AI (tylko lokalnie, poza eksportem) ----------
+
+  async getAiSettings(): Promise<AiSettings> {
+    const r = (await req(this.db.transaction("settings").objectStore("settings").get("ai"))) as { value: Partial<AiSettings> } | undefined;
+    return { ...DEFAULT_AI_SETTINGS, ...(r?.value ?? {}) };
+  }
+
+  async saveAiSettings(s: AiSettings): Promise<void> {
+    await this.put("settings", { key: "ai", value: s });
+  }
+
+  /** Szkic z Ekranu Weryfikacji przetrwa przeładowanie strony. */
+  async getDraft(): Promise<Draft | null> {
+    const r = (await req(this.db.transaction("settings").objectStore("settings").get("draft"))) as { value: Draft | null } | undefined;
+    return r?.value ?? null;
+  }
+
+  async saveDraft(d: Draft | null): Promise<void> {
+    if (d) await this.put("settings", { key: "draft", value: d });
+    else {
+      const tx = this.db.transaction("settings", "readwrite");
+      tx.objectStore("settings").delete("draft");
+      await done(tx);
+    }
+  }
+
+  /** Rekordy ustawień do eksportu (bez klucza API i szkicu). */
+  async exportSettings(): Promise<{ key: string; value: unknown }[]> {
+    return exportableSettings(await this.all<{ key: string; value: unknown }>("settings"));
   }
 }

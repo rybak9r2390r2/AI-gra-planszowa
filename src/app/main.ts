@@ -1,6 +1,12 @@
 import type { GameManifest, MatchResult, RulePatch } from "../engine/index.ts";
-import { Db } from "./db.ts";
-import type { PlayerRecord, Settings } from "./db.ts";
+import * as D from "../ai/draft.ts";
+import { GeminiError, GeminiProvider, validateAttachments } from "../ai/gemini.ts";
+import { AiParseError, parseGameResponse, parsePatchResponse } from "../ai/parse.ts";
+import { buildGamePrompt, buildPatchPrompt } from "../ai/prompts.ts";
+import { importView, manageView, reviewView } from "./aiViews.ts";
+import { Db, DEFAULT_AI_SETTINGS } from "./db.ts";
+import type { AiSettings, GameInfo, PlayerRecord, Settings } from "./db.ts";
+import { prepareAttachment } from "./media.ts";
 import { initialBuffer } from "./controls.ts";
 import { clear, h } from "./dom.ts";
 import * as M from "./match.ts";
@@ -8,6 +14,10 @@ import { homeView, playView, resultsView, setupView } from "./views.ts";
 
 type Route =
   | { name: "home" }
+  | { name: "manage"; gameId: string }
+  | { name: "import"; baseId: string | null }
+  | { name: "review" }
+  | { name: "edit"; kind: "game" | "patch"; id: string }
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
   | { name: "results"; matchId: string };
@@ -20,6 +30,41 @@ interface SetupState {
   error?: string;
 }
 
+export interface AiUi {
+  mode: "paste" | "gemini";
+  /** Gra bazowa dla parsera różnicowego (null = nowa gra). */
+  base: GameManifest | null;
+  gameName: string;
+  patchName: string;
+  patchType: "variant" | "expansion" | "solo";
+  notes: string;
+  fromKnowledge: boolean;
+  attachInChat: boolean;
+  response: string;
+  files: File[];
+  busy: boolean;
+  error: string;
+  keyInput: string;
+  models: string[];
+}
+
+const freshAi = (mode: AiUi["mode"] = "paste"): AiUi => ({
+  mode,
+  base: null,
+  gameName: "",
+  patchName: "",
+  patchType: "expansion",
+  notes: "",
+  fromKnowledge: false,
+  attachInChat: true,
+  response: "",
+  files: [],
+  busy: false,
+  error: "",
+  keyInput: "",
+  models: [],
+});
+
 interface Ui {
   step: number;
   sheet: { pid: string; rowId: string } | null;
@@ -31,6 +76,12 @@ interface Ui {
   setup: SetupState | null;
   updateReady: boolean;
   offlineReady: boolean;
+  ai: AiUi;
+  draft: D.Draft | null;
+  reviewError: string;
+  fieldErrors: Record<string, string>;
+  manage: { game: GameManifest; info: GameInfo; patches: { patch: RulePatch; info: GameInfo }[] } | null;
+  toast: string;
 }
 
 export function parseRoute(hash: string): Route {
@@ -38,6 +89,11 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "new" && parts[1]) return { name: "setup", gameId: parts[1] };
   if (parts[0] === "play" && parts[1]) return { name: "play", matchId: parts[1] };
   if (parts[0] === "results" && parts[1]) return { name: "results", matchId: parts[1] };
+  if (parts[0] === "game" && parts[1]) return { name: "manage", gameId: parts[1] };
+  if (parts[0] === "ai" && parts[1] === "new") return { name: "import", baseId: null };
+  if (parts[0] === "ai" && parts[1] === "patch" && parts[2]) return { name: "import", baseId: parts[2] };
+  if (parts[0] === "review") return { name: "review" };
+  if (parts[0] === "edit" && (parts[1] === "game" || parts[1] === "patch") && parts[2]) return { name: "edit", kind: parts[1], id: parts[2] };
   return { name: "home" };
 }
 
@@ -48,7 +104,10 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "" };
+  aiSettings: AiSettings = { ...DEFAULT_AI_SETTINGS };
+  private aiAbort: AbortController | null = null;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
   private wakeLock: WakeLockSentinel | null = null;
   private waitingWorker: ServiceWorker | null = null;
@@ -70,7 +129,25 @@ export class App {
 
   // ---------- routing ----------
 
+  /** W trakcie przygotowania ekranu render() czeka (np. sygnał „offline gotowy” z Service Workera). */
+  private navigating = 0;
+
   async navigate(): Promise<void> {
+    this.navigating++;
+    try {
+      await this.navigateInner();
+    } finally {
+      this.navigating--;
+    }
+    if (!this.navigating && this.pendingRender) {
+      this.pendingRender = false;
+      this.render();
+    }
+  }
+
+  private pendingRender = false;
+
+  private async navigateInner(): Promise<void> {
     const route = parseRoute(location.hash);
     const prevMatch = this.match?.match_id;
     this.route = route;
@@ -81,6 +158,19 @@ export class App {
         [this.games, this.matches] = await Promise.all([this.db.listGames(), this.db.listMatches()]);
       } else if (route.name === "setup") {
         await this.prepareSetup(route.gameId);
+      } else if (route.name === "manage") {
+        if (!(await this.prepareManage(route.gameId))) return;
+      } else if (route.name === "import") {
+        if (!(await this.prepareImport(route.baseId))) return;
+      } else if (route.name === "review") {
+        this.ui.draft ??= await this.db.getDraft();
+        if (!this.ui.draft) {
+          location.hash = "#/";
+          return;
+        }
+      } else if (route.name === "edit") {
+        await this.openEditor(route.kind, route.id);
+        return;
       } else {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -97,7 +187,12 @@ export class App {
       this.fatal(e);
       return;
     }
-    this.render();
+    this.navigating--;
+    try {
+      this.render();
+    } finally {
+      this.navigating++;
+    }
     this.syncWakeLock();
     window.scrollTo(0, 0);
   }
@@ -125,6 +220,11 @@ export class App {
   // ---------- renderowanie ----------
 
   render(): void {
+    if (this.navigating) {
+      this.pendingRender = true;
+      return;
+    }
+    this.pendingRender = false;
     document.documentElement.dataset.theme = this.settings.theme;
     const scrollY = window.scrollY;
     clear(this.root);
@@ -143,8 +243,21 @@ export class App {
       case "results":
         view = resultsView(this);
         break;
+      case "manage":
+        view = manageView(this);
+        break;
+      case "import":
+        view = importView(this);
+        break;
+      case "review":
+        if (!this.ui.draft) return;
+        view = reviewView(this);
+        break;
+      case "edit":
+        return;
     }
     this.root.appendChild(view);
+    if (this.ui.toast) this.root.appendChild(h("div", { class: "toast", role: "status", "data-testid": "toast" }, this.ui.toast));
     window.scrollTo(0, scrollY);
   }
 
@@ -241,6 +354,248 @@ export class App {
     await this.db.saveSettings(s);
   }
 
+  toast(msg: string): void {
+    this.ui.toast = msg;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.ui.toast = "";
+      this.render();
+    }, 3500);
+    this.render();
+  }
+
+  // ---------- Biblioteka: zarządzanie szablonami ----------
+
+  private async prepareManage(gameId: string): Promise<boolean> {
+    const game = await this.db.getGame(gameId);
+    const info = await this.db.gameInfo(gameId);
+    if (!game || !info) {
+      location.hash = "#/";
+      return false;
+    }
+    const patches = await this.db.patchesFor(gameId);
+    const infos = await Promise.all(patches.map((p) => this.db.patchInfo(p.patch_id)));
+    this.ui.manage = { game, info, patches: patches.map((patch, i) => ({ patch, info: infos[i]! })) };
+    return true;
+  }
+
+  private async openEditor(kind: "game" | "patch", id: string): Promise<void> {
+    this.ui.fieldErrors = {};
+    this.ui.reviewError = "";
+    if (kind === "game") {
+      const g = await this.db.getGame(id);
+      if (!g) return void (location.hash = "#/");
+      await this.setDraft(D.newGameDraft(g, undefined, [], id, "manual"), false);
+    } else {
+      const p = await this.db.getPatch(id);
+      const base = p ? await this.db.getGame(p.target_game_id) : undefined;
+      if (!p || !base) return void (location.hash = "#/");
+      await this.setDraft(D.newPatchDraft(p, base, undefined, [], id, "manual"), false);
+    }
+    location.replace("#/review");
+  }
+
+  async deleteGame(id: string, restore: boolean): Promise<void> {
+    const msg = restore
+      ? "Przywrócić oryginalny szablon z pakietu? Twoje zmiany w szablonie zostaną utracone (historia partii zostaje)."
+      : "Usunąć tę grę i jej własne nakładki z biblioteki? Historia rozegranych partii zostaje.";
+    if (!confirm(msg)) return;
+    const r = await this.db.deleteGame(id);
+    if (r === "restored") {
+      this.toast("Przywrócono oryginał.");
+      await this.navigate();
+    } else {
+      this.ui.toast = "Usunięto grę.";
+      location.hash = "#/";
+    }
+  }
+
+  async deletePatch(id: string, restore: boolean): Promise<void> {
+    if (!confirm(restore ? "Przywrócić oryginalną nakładkę z pakietu?" : "Usunąć tę nakładkę?")) return;
+    await this.db.deletePatch(id);
+    this.toast(restore ? "Przywrócono oryginał." : "Usunięto nakładkę.");
+    await this.navigate();
+  }
+
+  // ---------- Import przez AI ----------
+
+  private async prepareImport(baseId: string | null): Promise<boolean> {
+    const base = baseId ? ((await this.db.getGame(baseId)) ?? null) : null;
+    if (baseId && !base) {
+      location.hash = "#/";
+      return false;
+    }
+    this.aiSettings = await this.db.getAiSettings();
+    const sameTarget = (this.ui.ai.base?.meta.game_id ?? null) === (base?.meta.game_id ?? null);
+    if (!sameTarget || this.ui.ai.busy) this.ui.ai = freshAi(this.aiSettings.gemini_api_key ? "gemini" : "paste");
+    this.ui.ai.base = base;
+    this.ui.ai.error = "";
+    return true;
+  }
+
+  currentPrompt(): string {
+    const a = this.ui.ai;
+    const hasAttachments = a.mode === "gemini" ? a.files.length > 0 : a.attachInChat;
+    if (a.base) {
+      return buildPatchPrompt(a.base, { patchName: a.patchName, type: a.patchType, notes: a.notes, hasAttachments });
+    }
+    return buildGamePrompt({ gameName: a.gameName, notes: a.notes, hasAttachments, fromKnowledge: a.fromKnowledge });
+  }
+
+  /** Odpowiedź AI (wklejona lub z Gemini) → sanityzacja → Ekran Weryfikacji. */
+  private async acceptResponse(text: string): Promise<void> {
+    const a = this.ui.ai;
+    try {
+      let draft: D.Draft;
+      if (a.base) {
+        const r = parsePatchResponse(text, a.base);
+        if (a.patchName.trim() && (!r.patch.title || r.patch.title === "Nowa nakładka")) r.patch.title = a.patchName.trim();
+        draft = D.newPatchDraft(r.patch, a.base, r.audit, r.warnings);
+      } else {
+        const r = parseGameResponse(text);
+        draft = D.newGameDraft(r.manifest, r.audit, r.warnings);
+      }
+      this.ui.fieldErrors = {};
+      this.ui.reviewError = "";
+      await this.setDraft(draft, false);
+      location.hash = "#/review";
+    } catch (e) {
+      a.error = e instanceof AiParseError ? e.message : `Nie udało się odczytać odpowiedzi: ${(e as Error).message}`;
+      this.render();
+    }
+  }
+
+  async parsePasted(): Promise<void> {
+    const text = this.ui.ai.response;
+    if (!text.trim()) {
+      this.ui.ai.error = "Wklej najpierw odpowiedź AI.";
+      return this.render();
+    }
+    await this.acceptResponse(text);
+  }
+
+  async saveAiSettings(s: AiSettings): Promise<void> {
+    this.aiSettings = s;
+    await this.db.saveAiSettings(s);
+    this.render();
+  }
+
+  async saveApiKey(): Promise<void> {
+    const key = this.ui.ai.keyInput.trim();
+    if (!key) return this.toast("Wpisz klucz API.");
+    await this.saveAiSettings({ ...this.aiSettings, gemini_api_key: key });
+    this.ui.ai.keyInput = "";
+    this.toast("Klucz zapisany na tym urządzeniu.");
+  }
+
+  async forgetApiKey(): Promise<void> {
+    if (!confirm("Usunąć klucz API z tego urządzenia?")) return;
+    await this.saveAiSettings({ ...this.aiSettings, gemini_api_key: "" });
+    this.toast("Klucz usunięty.");
+  }
+
+  private provider(): GeminiProvider {
+    return new GeminiProvider({ apiKey: this.aiSettings.gemini_api_key, model: this.aiSettings.gemini_model });
+  }
+
+  async checkGemini(): Promise<void> {
+    try {
+      this.ui.ai.models = await this.provider().listModels();
+      this.toast(`Klucz działa. Dostępne modele: ${this.ui.ai.models.length}.`);
+    } catch (e) {
+      this.ui.ai.error = (e as Error).message;
+      this.render();
+    }
+  }
+
+  async runGemini(): Promise<void> {
+    const a = this.ui.ai;
+    a.error = "";
+    if (!a.files.length && !a.notes.trim() && !(a.fromKnowledge && a.gameName.trim())) {
+      a.error = "Dodaj PDF lub zdjęcia instrukcji, wklej tekst zasad albo zaznacz tryb „z wiedzy AI” i podaj nazwę gry.";
+      return this.render();
+    }
+    a.busy = true;
+    this.render();
+    this.aiAbort = new AbortController();
+    try {
+      const attachments = await Promise.all(a.files.map(prepareAttachment));
+      const errors = validateAttachments(attachments);
+      if (errors.length) throw new Error(errors.join(" "));
+      const text = await this.provider().generate({ prompt: this.currentPrompt(), attachments, signal: this.aiAbort.signal });
+      a.busy = false;
+      a.response = text;
+      await this.acceptResponse(text);
+    } catch (e) {
+      a.busy = false;
+      if (e instanceof GeminiError && e.kind === "aborted") a.error = "";
+      else a.error = (e as Error).message;
+      this.render();
+    } finally {
+      this.aiAbort = null;
+    }
+  }
+
+  abortGemini(): void {
+    this.aiAbort?.abort();
+  }
+
+  // ---------- Ekran Weryfikacji ----------
+
+  async setDraft(d: D.Draft, render = true): Promise<void> {
+    this.ui.draft = d;
+    this.ui.reviewError = "";
+    if (render) this.render();
+    await this.db.saveDraft(d);
+  }
+
+  async discardDraft(): Promise<void> {
+    if (!confirm("Odrzucić zmiany?")) return;
+    const d = this.ui.draft;
+    this.ui.draft = null;
+    await this.db.saveDraft(null);
+    location.hash = d?.kind === "patch" ? `#/game/${encodeURIComponent(d.base.meta.game_id)}` : d?.editing_id ? `#/game/${encodeURIComponent(d.editing_id)}` : "#/";
+  }
+
+  async saveDraftToLibrary(): Promise<void> {
+    const d = this.ui.draft;
+    if (!d) return;
+    let fin: ReturnType<typeof D.finalizeDraft>;
+    try {
+      fin = D.finalizeDraft(d);
+    } catch (e) {
+      this.ui.reviewError = (e as Error).message;
+      return this.render();
+    }
+    let gameId: string;
+    const notes: string[] = [];
+    if (fin.kind === "game") {
+      gameId = fin.manifest.meta.game_id;
+      if (!d.editing_id && (await this.db.hasGame(gameId)) && !confirm(`Gra „${gameId}” jest już w bibliotece. Zastąpić ją?`)) return;
+      if (d.editing_id && d.editing_id !== gameId) {
+        this.ui.reviewError = "Identyfikator edytowanej gry nie może się zmienić.";
+        return this.render();
+      }
+      await this.db.saveGame(fin.manifest);
+      // Nakładki odwołują się do wierszy gry: sprawdzamy, czy nadal się nakładają.
+      for (const p of await this.db.patchesFor(gameId)) {
+        try {
+          M.composeFor(fin.manifest, [p.patch_id], [p]);
+        } catch (e) {
+          notes.push(`„${p.title}”: ${(e as Error).message}`);
+        }
+      }
+    } else {
+      gameId = fin.patch.target_game_id;
+      if (!d.editing_id && (await this.db.hasPatch(fin.patch.patch_id)) && !confirm(`Nakładka „${fin.patch.patch_id}” już istnieje. Zastąpić ją?`)) return;
+      await this.db.savePatch(fin.patch);
+    }
+    this.ui.draft = null;
+    await this.db.saveDraft(null);
+    this.ui.toast = notes.length ? `Zapisano. Uwaga, nakładki wymagają poprawy: ${notes.join("; ")}` : "Zapisano w bibliotece.";
+    location.hash = `#/game/${encodeURIComponent(gameId)}`;
+  }
+
   // ---------- Screen Wake Lock ----------
 
   async syncWakeLock(): Promise<void> {
@@ -309,6 +664,7 @@ async function boot(): Promise<void> {
     return;
   }
   const app = new App(root, db, await db.getSettings());
+  app.aiSettings = await db.getAiSettings();
   (globalThis as any).__app = app;
   window.addEventListener("hashchange", () => app.navigate());
   document.addEventListener("visibilitychange", () => app.syncWakeLock());

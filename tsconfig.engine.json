@@ -2,5 +2,5 @@
   "//": "Silnik i szablony: bez DOM i bez typów Node. Użycie window/document/fetch to błąd kompilacji.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "lib": ["ES2022"], "types": [] },
-  "include": ["src/engine", "src/games"]
+  "include": ["src/engine", "src/games", "src/ai"]
 }

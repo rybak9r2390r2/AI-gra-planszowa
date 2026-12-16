@@ -2,5 +2,5 @@
   "//": "Sprawdzanie typów testów i aplikacji (bez emisji). Silnik ma osobną, ostrzejszą konfigurację.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["node"] },
-  "include": ["src/engine", "src/games", "src/app", "tests"]
+  "include": ["src/engine", "src/games", "src/ai", "src/app", "tests"]
 }

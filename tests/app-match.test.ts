@@ -165,3 +165,28 @@ describe("formatowanie i routing", () => {
     assert.deepEqual(parseRoute("#/nieznane"), { name: "home" });
   });
 });
+
+import { exportableSettings, SECRET_SETTINGS_KEYS } from "../src/app/db.ts";
+
+describe("Etap 3: routing i eksport", () => {
+  it("parseRoute dla ekranów AI i biblioteki", () => {
+    assert.deepEqual(parseRoute("#/ai/new"), { name: "import", baseId: null });
+    assert.deepEqual(parseRoute("#/ai/patch/wingspan-base"), { name: "import", baseId: "wingspan-base" });
+    assert.deepEqual(parseRoute("#/review"), { name: "review" });
+    assert.deepEqual(parseRoute("#/game/azul"), { name: "manage", gameId: "azul" });
+    assert.deepEqual(parseRoute("#/edit/game/azul"), { name: "edit", kind: "game", id: "azul" });
+    assert.deepEqual(parseRoute("#/edit/patch/cascadia-solo"), { name: "edit", kind: "patch", id: "cascadia-solo" });
+    assert.deepEqual(parseRoute("#/edit/inne/x"), { name: "home" });
+  });
+  it("klucz API i szkic nigdy nie trafiają do eksportu ustawień", () => {
+    const records = [
+      { key: "app", value: { theme: "dark" } },
+      { key: "ai", value: { gemini_api_key: "AIzaSEKRET", gemini_model: "x" } },
+      { key: "draft", value: {} },
+    ];
+    const out = exportableSettings(records);
+    assert.deepEqual(out.map((r) => r.key), ["app"]);
+    assert.equal(JSON.stringify(out).includes("AIza"), false);
+    assert.deepEqual([...SECRET_SETTINGS_KEYS], ["ai", "draft"]);
+  });
+});

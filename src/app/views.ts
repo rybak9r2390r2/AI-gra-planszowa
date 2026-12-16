@@ -55,16 +55,21 @@ export function homeView(app: App): HTMLElement {
     h(
       "section",
       null,
-      h("h2", null, "Biblioteka gier"),
+      h("div", { class: "section-head" }, h("h2", null, "Biblioteka gier"), h("a", { class: "btn accent small", href: "#/ai/new", "data-testid": "add-game" }, "✨ Dodaj grę")),
       h(
         "div",
         { class: "grid" },
         app.games.map((g) =>
           h(
-            "a",
-            { class: "card link game", href: `#/new/${encodeURIComponent(g.meta.game_id)}`, "data-game": g.meta.game_id },
-            h("b", null, g.meta.title),
-            h("div", { class: "muted small" }, `${playersLabel(g.meta.players.min, g.meta.players.max)} · ${g.rows.length} kategorii`),
+            "div",
+            { class: "card game" },
+            h(
+              "a",
+              { class: "game-link", href: `#/new/${encodeURIComponent(g.meta.game_id)}`, "data-game": g.meta.game_id },
+              h("b", null, g.meta.title),
+              h("div", { class: "muted small" }, `${playersLabel(g.meta.players.min, g.meta.players.max)} · ${g.rows.length} kategorii`),
+            ),
+            h("a", { class: "gear", href: `#/game/${encodeURIComponent(g.meta.game_id)}`, title: "Szablon i nakładki", "aria-label": `Zarządzaj: ${g.meta.title}`, "data-manage": g.meta.game_id }, "⚙"),
           ),
         ),
       ),
@@ -135,7 +140,7 @@ export function setupView(app: App): HTMLElement {
   return h(
     "main",
     { class: "page" },
-    header(app, game.meta.title, "#/"),
+    header(app, game.meta.title, "#/", h("a", { class: "btn ghost small", href: `#/game/${encodeURIComponent(game.meta.game_id)}`, "aria-label": "Szablon i nakładki" }, "⚙")),
     game.meta.source_notes ? h("p", { class: "muted small" }, game.meta.source_notes) : null,
     st.patches.length
       ? h(
