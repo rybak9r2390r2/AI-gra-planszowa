@@ -1,5 +1,6 @@
 // Kontrakt danych: GameManifest (szablon gry) vs MatchState (stan partii).
 import type { FlowPatch, GameFlowSpec } from "./flowTypes.ts";
+import type { GameGuideSpec, GuidePatch } from "./guideTypes.ts";
 
 export type ModuleName =
   | "direct_sum"
@@ -85,6 +86,8 @@ export interface GameManifest {
   manual_bonus: { enabled: boolean; label: string };
   /** Opcjonalny Asystent Rozgrywki (przebieg tur). Brak = tryb „Tylko policz punkty”. */
   flow?: GameFlowSpec;
+  /** Opcjonalny Przewodnik Krok po Kroku (Asystent Rozgrywki v2): instrukcje bez wpisywania danych. */
+  guide?: GameGuideSpec;
   solo_config?: { model: "byos" | "automa"; solo_thresholds?: SoloThreshold[] };
 }
 
@@ -107,6 +110,8 @@ export interface RulePatch {
     solo_config?: NonNullable<GameManifest["solo_config"]>;
     /** Zmiany przebiegu rozgrywki (Asystent). */
     flow?: FlowPatch;
+    /** Dopiski do Przewodnika Krok po Kroku (np. nektar z Oceanii w szczegółach kroków). */
+    guide?: GuidePatch;
   };
 }
 

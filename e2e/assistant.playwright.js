@@ -4,6 +4,8 @@
 // Etapy / Arkusz, przeładowanie, 4 rundy, koniec gry → arkusz. Azul: Pomiń przygotowanie,
 // zamykanie rundy kartami (wyniki → porządki → pytanie z flow → Kto zaczyna?), koniec gry → wynik.
 // W turze i na karcie akcji strona nie może się przewijać.
+// Od Przewodnika (Etap v2) ekran startu nie ma już przycisku Asystenta: partia startuje przez
+// window.__app.startMatch("assistant"), a silnik flow zostaje pod przyszły czytnik kart.
 async (page) => {
   const root = '/projects/sandbox/AI-gra-planszowa/dist';
   const ctx = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } });
@@ -50,12 +52,12 @@ async (page) => {
   const say = async (text) => { await p.click('[data-testid=flow-mic]'); await p.evaluate((t) => window.__say([t]), text); return toast(); };
   const newMatch = async (gameId, patch) => {
     await p.goto(`http://localhost:8765/#/new/${gameId}`);
-    await p.waitForSelector('[data-testid=start-assistant]');
+    await p.waitForSelector('[data-testid=start-guide]');
     if (patch) await p.check(`[data-patch="${patch}"]`);
     const inputs = p.locator('.player-input input');
     await inputs.nth(0).fill('Ania');
     await inputs.nth(1).fill('Bob');
-    await p.click('[data-testid=start-assistant]');
+    await p.evaluate(() => window.__app.startMatch('assistant'));
     await p.waitForSelector('.flow-now');
   };
 

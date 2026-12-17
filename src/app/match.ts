@@ -1,7 +1,7 @@
 // Logika partii bez DOM i bez IndexedDB: tworzenie partii, niemutujące zmiany wpisów,
 // wybór nakładek. Testowana w Node (tests/app-match.test.ts).
-import { calculateMatch, composeManifest, dispatchFlow, EMPTY_PERSISTED, exportFlowToScoreSheet, replayFlow } from "../engine/index.ts";
-import type { FlowEvent, FlowResult, FlowState, GameManifest, MatchResult, MatchState, PersistedFlowState, Player, Row, RulePatch } from "../engine/index.ts";
+import { calculateMatch, composeManifest, dispatchFlow, EMPTY_PERSISTED, exportFlowToScoreSheet, initGuide, replayFlow, sanitizeGuideState } from "../engine/index.ts";
+import type { FlowEvent, FlowResult, FlowState, GameManifest, GuideState, MatchResult, MatchState, PersistedFlowState, Player, Row, RulePatch } from "../engine/index.ts";
 
 export type MatchStatus = "active" | "finished";
 
@@ -20,7 +20,15 @@ export interface MatchRecord extends MatchState {
    * Przebieg (flow) pochodzi z manifest_snapshot, więc edycja szablonu nie zmienia trwającej partii.
    */
   flow_state?: PersistedFlowState;
+  /**
+   * Przewodnik Krok po Kroku: bieżący krok, dziennik ukończonych kroków i licznik rund.
+   * Zapisywany po każdym „ZALICZONE”, Cofnij i skoku. Kroki pochodzą z manifest_snapshot.guide.
+   */
+  guide_state?: GuideState;
 }
+
+/** Tryb startu partii: sam arkusz, Asystent (silnik flow, tylko wznawianie starych partii) albo Przewodnik. */
+export type StartMode = "score" | "assistant" | "guide";
 
 export function newId(prefix: string): string {
   const rnd = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
@@ -83,7 +91,7 @@ export function createMatch(
   available: RulePatch[],
   players: Player[],
   now: Date = new Date(),
-  o: { assistant?: boolean } = {},
+  o: { assistant?: boolean; guide?: boolean } = {},
 ): MatchRecord {
   const manifest = composeFor(game, selected, available);
   const err = validatePlayers(manifest, players);
@@ -107,6 +115,7 @@ export function createMatch(
     updated_at: iso,
     manifest_snapshot: manifest,
     ...(o.assistant && manifest.flow ? { flow_state: { ...EMPTY_PERSISTED, events: [] } } : {}),
+    ...(o.guide && manifest.guide ? { guide_state: initGuide(manifest.guide) } : {}),
   };
 }
 
@@ -276,4 +285,21 @@ export function applyFlowToScoreSheet(rec: MatchRecord, state?: FlowState): Matc
   const inputs: MatchState["inputs"] = {};
   for (const p of rec.players) inputs[p.id] = { ...(rec.inputs[p.id] ?? {}), ...(exported[p.id] ?? {}) };
   return touch(rec, { inputs });
+}
+
+// ---------- Przewodnik Krok po Kroku ----------
+
+export function hasGuide(rec: MatchRecord): boolean {
+  return !!rec.guide_state && !!rec.manifest_snapshot.guide;
+}
+
+/** Stan Przewodnika dopasowany do kroków partii (null, gdy partia jest bez Przewodnika). */
+export function guideStateOf(rec: MatchRecord): GuideState | null {
+  if (!hasGuide(rec)) return null;
+  return sanitizeGuideState(rec.manifest_snapshot.guide!, rec.guide_state);
+}
+
+export function setGuideState(rec: MatchRecord, state: GuideState): MatchRecord {
+  if (!hasGuide(rec)) throw new Error("Ta partia jest bez Przewodnika.");
+  return touch(rec, { guide_state: state });
 }

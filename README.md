@@ -17,6 +17,7 @@ Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 - [x] **Etap 1**: silnik klocków `flow` bez UI (`src/engine/flow*.ts`, `validateFlow.ts`), flow dla Na Skrzydłach (+ Oceania) i Azula (`src/games/flows.ts`)
 - [x] **Etap 2**: UI na telefonie (`src/app/flowController.ts`, `flowView.ts`, `dialog.ts`): pasek rundy i tury, szybkie przyciski, most do arkusza
 - [x] **Etap 2.5**: układ „pilota” (dolne zakładki, jedna karta naraz) i komendy głosowe (`src/app/flowVoice.ts`)
+- [x] **Asystent v2: Przewodnik Krok po Kroku** (`src/engine/guide*.ts`, `src/games/guides.ts`, `src/app/guide*.ts`): ekran startu ma „🧭 Przewodnik krok po kroku” zamiast przycisku Asystenta
 - [ ] **Etap 3**: skill AI generujący flow
 - [ ] **Etap 4**: czytnik kart (ESP32 BLE HID)
 
@@ -26,7 +27,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 271 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 291 testów (silnik, Przewodnik Krok po Kroku, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -50,6 +51,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Warstwa AI | `src/ai/*` | Kontrakt i katalog modułów, generatory promptów, parser brudnych odpowiedzi, klient Gemini (wstrzykiwany `fetch`), model szkicu. Bez DOM. |
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
 | UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
+| Przewodnik | `src/engine/guide.ts`, `guideTypes.ts`, `sanitizeGuide.ts`, `src/games/guides.ts`, `src/app/guideController.ts`, `guideView.ts`, `guideVoice.ts` | Czyste przejścia kroków (bez DOM i Node), model ekranu testowany w Node, widok `#/guide/<partia>`. |
 | Asystent (UI) | `src/app/flowController.ts`, `flowView.ts`, `flowVoice.ts`, `dialog.ts` | Model ekranu bez DOM (testy w Node), widok `#/assist/<partia>`, okna `<dialog>` zamiast `confirm()`. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
@@ -122,6 +124,19 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 - **Komendy głosowe** (🎤 obok głównego przycisku, tylko gdy przeglądarka ma `SpeechRecognition`): `flowVoice.ts` dopasowuje frazę do przycisków widocznych na karcie, bez polskich znaków i końcówek („ptak” → Zagraj ptaka, „nektar las”, „znacznik”, „Ania”, „losuj”, „tak” / „nie”). „dalej”, „gotowe”, „następny”, „koniec tury” uruchamiają główny przycisk, „cofnij” cofa. Niejednoznaczna fraza (np. samo „nektar”) nic nie robi i podpowiada warianty. Komenda działa od razu (jak kliknięcie), a komunikat pokazuje, co wykonała.
 - **Lektor** (🔊, domyślnie wyłączony, `speechSynthesis`): czyta przypomnienia po akcji i turę, np. „Tura: Bob. Zostało 7 akcji.”, oraz koniec rundy i gry.
 
+## Asystent Rozgrywki v2: Przewodnik Krok po Kroku
+
+Telefon prowadzi stół etap po etapie: instrukcja, przykład, szczegóły z dodatków, ściągawka tury i pytanie do AI. Nikt nie wpisuje danych za graczy, a nic nie blokuje gry: zielony przycisk jest zawsze aktywny, Cofnij i skok do dowolnego kroku działają w każdej chwili. Punkty liczy się na końcu w istniejącym Arkuszu Punktów.
+
+- **Start**: gra z polem `guide` ma na ekranie startu „🧭 Przewodnik krok po kroku” i „Tylko policz punkty”. Dawny przycisk „Zagraj z Asystentem” zniknął. Silnik `src/engine/flow.ts` zostaje bez zmian pod przyszły tryb z czytnikiem kart (NFC/Arduino); stare partie z Asystentem nadal się wznawiają.
+- **Kontrakt** (`src/engine/guideTypes.ts`): `GameManifest.guide?: GameGuideSpec` (`version: 1`, `steps: GuideStep[]`), krok: `phaseLabel`, `kind` (`setup` / `turn` / `round_end` / `game_end`), `title`, `description`, `example?`, `details?`, `actions?` (kafelki tury z `steps`, `reminder`, `voice_aliases`), `doneLabel?`, `repeatLoopTargetId?`. Dodatki do schematu: `repeatLabel?` (napis przycisku następnej rundy), token `{N}` w tekstach (numer rundy w grach z pętlą), w `GuideState` opcjonalne `completedRounds` (runda każdego wpisu, żeby Cofnij przywracał numer rundy) i `finished`.
+- **Silnik** (`src/engine/guide.ts`): `initGuide`, `completeCurrentStep`, `repeatRound`, `undoLastStep`, `jumpToStep` oraz `rewindTo` (Historia). `completedStepIds` to dziennik kliknięć „ZALICZONE”; skok nie zmienia dziennika, więc Cofnij zawsze wraca do ostatnio zaliczonego kroku.
+- **Nakładki**: `RulePatch.operations.guide` (`replace`, `extend_steps` po `step_id` albo `kind`). Oceania dopisuje nektar do szczegółów przygotowania, tur, końców rund i końca gry. Dopisek do nieistniejącego kroku jest pomijany z ostrzeżeniem, bez blokowania gry.
+- **Zapis**: `MatchRecord.guide_state` w IndexedDB po każdym „ZALICZONE”, Cofnij i skoku; przeładowanie i tryb offline wracają do tego samego kroku. Link i QR niosą tylko punktację, pełna gra z przewodnikiem idzie przez plik .json; import linku nie kasuje lokalnego przewodnika. `STARTER_PACK_VERSION = 6`.
+- **Ekran** (`#/guide/<partia>`, domyślnie jasny motyw z własnym przełącznikiem): górny pasek (← gra, 🎤, 🔊), Ukończone (ostatni krok z Cofnij, starsze zwinięte), karta TERAZ z odznaką „★ TERAZ · KROK X z Y · FAZA”, przycisk „✔ ZALICZONE — DALEJ” (w turze „KONIEC RUNDY X”, w Azulu „Nie — następna runda” / „Tak — przejdź do Arkusza Punktów”, na końcu „🏁 PRZEJDŹ DO ARKUSZA PUNKTÓW”), zwijana lista DALEJ (N) ze skokiem, dolne zakładki Przewodnik · Arkusz Punktów (z „← Wróć do Przewodnika”) · Historia (cofnięcie do wybranego wpisu) · Zasady (mapa etapów, ściągawka tury, motyw, „Czytaj automatycznie po zmianie kroku”, reset).
+- **Głos** (`guideVoice.ts`, lokalny parser): „zaliczone / dalej / gotowe / następny”, „cofnij / wstecz”, „czytaj”, „szczegóły / dodatki”, „arkusz / punkty”, nazwy i synonimy kafelków („ptak”, „jedzenie”, „jaja”, „karty”), a na karcie pętli „nie” / „tak”. **Lektor** 🔊 czyta tytuł, opis i przykład; ponowne kliknięcie zatrzymuje.
+- **🤖 Zapytaj AI o zasadę**: modal zna grę, dodatki i bieżący krok; opcjonalne zdjęcie karty (skalowanie na `<canvas>`). Z kluczem Gemini odpowiedź tekstowa (`responseFormat: "text"`) z „🔊 Przeczytaj odpowiedź”; bez klucza „Skopiuj pytanie z kontekstem” i link do wpisania klucza.
+
 ## Telefony (iOS / Android)
 
 - **Ikony**: `apple-touch-icon.png` 180×180 dla iOS (Safari ignoruje SVG) oraz PNG 192 i 512 (także `maskable`) w manifeście. Generuje je `npm run icons`; test pilnuje, żeby pliki w `public/` zgadzały się z generatorem.
@@ -132,4 +147,4 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/guide.playwright.js` Przewodnik (Na Skrzydłach + Oceania i Azul, głos, lektor, Historia, Zasady, AI, offline i przeładowanie), w `e2e/assistant.playwright.js` pełne partie z Asystentem (start przez `__app.startMatch("assistant")`) (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. Nie są częścią `npm test`, bo wymagają przeglądarki.

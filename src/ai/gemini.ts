@@ -17,6 +17,8 @@ export interface GenerateRequest {
   prompt: string;
   attachments?: Attachment[];
   signal?: SignalLike;
+  /** "json" (domyślnie: konfiguratory gier) albo "text" (krótka odpowiedź na pytanie o zasadę). */
+  responseFormat?: "json" | "text";
 }
 
 /** Wspólny interfejs dostawców AI (BYOK teraz, cienkie proxy w przyszłości). */
@@ -137,7 +139,11 @@ export function buildGenerateBody(req: GenerateRequest, thinking: ThinkingConfig
   parts.push({ text: req.prompt });
   return {
     contents: [{ role: "user", parts }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
+    generationConfig: {
+      ...(req.responseFormat === "text" ? {} : { responseMimeType: "application/json" }),
+      temperature: 0.1,
+      ...(thinking ? { thinkingConfig: thinking } : {}),
+    },
   };
 }
 

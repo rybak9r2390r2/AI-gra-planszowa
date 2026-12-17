@@ -3,6 +3,7 @@ import { MODULE_NAMES } from "./types.ts";
 import type { GameManifest, ModuleName, Row, RulePatch, TieBreaker } from "./types.ts";
 import { composeManifest } from "./compose.ts";
 import { sanitizeFlow, sanitizeFlowPatch } from "./sanitizeFlow.ts";
+import { sanitizeGuide, sanitizeGuidePatch, unmatchedGuideExtensions } from "./sanitizeGuide.ts";
 
 export interface SanitizeResult {
   manifest: GameManifest;
@@ -79,6 +80,10 @@ export function sanitizeManifest(input: unknown): SanitizeResult {
   if (raw.flow) {
     const flow = sanitizeFlow(raw.flow, warnings);
     if (flow) manifest.flow = flow;
+  }
+  if (raw.guide) {
+    const guide = sanitizeGuide(raw.guide, warnings);
+    if (guide) manifest.guide = guide;
   }
   return { manifest, warnings, id_map };
 }
@@ -490,6 +495,14 @@ export function sanitizePatch(input: unknown, base?: GameManifest): SanitizePatc
   if (ops.flow && typeof ops.flow === "object") {
     const fp = sanitizeFlowPatch(ops.flow, warnings);
     if (fp) patch.operations.flow = fp;
+  }
+
+  if (ops.guide && typeof ops.guide === "object") {
+    const gp = sanitizeGuidePatch(ops.guide, warnings);
+    if (gp) {
+      patch.operations.guide = gp;
+      if (base) for (const e of unmatchedGuideExtensions(base.guide, gp)) warnings.push(`Przewodnik: dopisek do kroku „${e.step_id ?? e.kind}” nie pasuje do gry bazowej i zostanie pominięty.`);
+    }
   }
 
   let composed: GameManifest | undefined;

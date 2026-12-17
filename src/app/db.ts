@@ -8,7 +8,7 @@ import type { MatchRecord } from "./match.ts";
 const DB_NAME = "kalkulator-punktow";
 const DB_VERSION = 1;
 /** Podnieś, gdy zmieniają się szablony startowe: zaktualizuje rekordy pochodzące z pakietu. */
-export const STARTER_PACK_VERSION = 5;
+export const STARTER_PACK_VERSION = 6;
 
 export type Origin = "starter" | "user";
 export interface ManifestRecord {
@@ -36,6 +36,10 @@ export interface Settings {
   assistant_learning: boolean;
   /** Asystent: lektor czyta turę i przypomnienia (speechSynthesis). */
   assistant_voice_out: boolean;
+  /** Przewodnik: własny motyw (domyślnie jasny, zgodnie z makietą). */
+  guide_theme: "dark" | "light";
+  /** Przewodnik: lektor czyta kartę TERAZ po każdej zmianie kroku. */
+  guide_auto_read: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   view_mode: "step",
@@ -45,6 +49,8 @@ export const DEFAULT_SETTINGS: Settings = {
   starter_pack_version: 0,
   assistant_learning: true,
   assistant_voice_out: false,
+  guide_theme: "light",
+  guide_auto_read: false,
 };
 
 /** Ustawienia AI trzymane w osobnym rekordzie tabeli settings, żeby łatwo je wykluczyć z eksportu. */
