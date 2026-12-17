@@ -17,7 +17,7 @@ import { computeStats } from "./stats.ts";
 import type { Stats, StatsFilter } from "./stats.ts";
 import { applyVoice, parseVoice } from "./voice.ts";
 import type { VoiceCommand } from "./voice.ts";
-import { listenOnce, speak, speechOutSupported, speechSupported } from "./speech.ts";
+import { listenOnce, speak, speechOutSupported, speechSupported, stopSpeaking } from "./speech.ts";
 import { canvasToPng, drawPodium, podiumFileName, podiumModel } from "./podium.ts";
 import { exportableSettings } from "./db.ts";
 import { initialBuffer } from "./controls.ts";
@@ -29,7 +29,11 @@ import { matchFlowCommand } from "./flowVoice.ts";
 import * as FC from "./flowController.ts";
 import { flowView } from "./flowView.ts";
 import type { VoiceAction } from "./flowView.ts";
-import type { FlowEvent, FlowState } from "../engine/index.ts";
+import type { FlowEvent, FlowState, GuideState } from "../engine/index.ts";
+import { currentStep, resolveStep } from "../engine/index.ts";
+import * as GC from "./guideController.ts";
+import { guideView } from "./guideView.ts";
+import { parseGuideCommand } from "./guideVoice.ts";
 
 type Route =
   | { name: "home" }
@@ -44,6 +48,7 @@ type Route =
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
   | { name: "assist"; matchId: string }
+  | { name: "guide"; matchId: string }
   | { name: "results"; matchId: string };
 
 interface SetupState {
@@ -112,7 +117,38 @@ interface Ui {
   voice: VoiceUi;
   podium: { url: string; blob: Blob; name: string } | null;
   flow: FlowUi;
+  guide: GuideUi;
 }
+
+/** Stan ekranu Przewodnika, który nie jest zapisem partii (zakładka, rozwinięcia, modal AI). */
+export interface GuideUi {
+  matchId: string;
+  tab: GC.GuideTab;
+  /** Rozwinięta sekcja „👁 Szczegóły / Dodatki”. */
+  details: boolean;
+  /** Otwarty opis kafelka akcji. */
+  action: string | null;
+  olderOpen: boolean;
+  upcomingOpen: boolean;
+  /** Podgląd kroku z listy DALEJ. */
+  preview: string | null;
+  listening: boolean;
+  reading: boolean;
+  ai: { question: string; file: File | null; busy: boolean; answer: string; error: string } | null;
+}
+
+const freshGuideUi = (matchId = ""): GuideUi => ({
+  matchId,
+  tab: "guide",
+  details: false,
+  action: null,
+  olderOpen: false,
+  upcomingOpen: false,
+  preview: null,
+  listening: false,
+  reading: false,
+  ai: null,
+});
 
 /** Stan ekranu Asystenta, który nie jest zdarzeniem gry (zakładka, karta kreatora, odhaczenia). */
 export interface FlowUi extends FC.WizardUi {
@@ -174,6 +210,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "new" && parts[1]) return { name: "setup", gameId: parts[1] };
   if (parts[0] === "play" && parts[1]) return { name: "play", matchId: parts[1] };
   if (parts[0] === "assist" && parts[1]) return { name: "assist", matchId: parts[1] };
+  if (parts[0] === "guide" && parts[1]) return { name: "guide", matchId: parts[1] };
   if (parts[0] === "results" && parts[1]) return { name: "results", matchId: parts[1] };
   if (parts[0] === "game" && parts[1]) return { name: "manage", gameId: parts[1] };
   if (parts[0] === "ai" && parts[1] === "new") return { name: "import", baseId: null };
@@ -193,9 +230,11 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi() };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi(), guide: freshGuideUi() };
   /** Stan Asystenta bieżącej partii (wyliczony z listy zdarzeń). */
   flow: { state: FlowState; skipped: number[] } | null = null;
+  /** Stan Przewodnika bieżącej partii (dopasowany do jej kroków). */
+  guide: GuideState | null = null;
   /** Przyciski bieżącej karty Asystenta jako cele komend głosowych (wypełnia flowView). */
   flowVoiceTargets: VoiceAction[] = [];
   private stopListening: (() => void) | null = null;
@@ -222,7 +261,7 @@ export class App {
   }
 
   inActiveMatch(): boolean {
-    return (this.route.name === "play" || this.route.name === "assist" || this.route.name === "results") && this.match?.status === "active";
+    return (this.route.name === "play" || this.route.name === "assist" || this.route.name === "guide" || this.route.name === "results") && this.match?.status === "active";
   }
 
   // ---------- routing ----------
@@ -278,12 +317,18 @@ export class App {
           location.replace(`#/play/${m.match_id}`);
           return;
         }
+        if (route.name === "guide" && !M.hasGuide(m)) {
+          location.replace(`#/play/${m.match_id}`);
+          return;
+        }
         if (prevMatch !== m.match_id) this.ui.step = 0;
         if (this.ui.flow.matchId !== m.match_id) this.ui.flow = freshFlowUi(m.match_id);
+        if (this.ui.guide.matchId !== m.match_id) this.ui.guide = freshGuideUi(m.match_id);
         this.cancelVoice(false);
         this.clearPodium();
         this.match = m;
         this.flow = M.flowStateOf(m);
+        this.guide = M.guideStateOf(m);
         if (route.name === "results") this.matches = await this.db.listMatches();
         this.recalc();
         this.ui.tieOpen = route.name === "results" && m.status === "active" && !!this.result?.needs_tie_breaker;
@@ -349,7 +394,8 @@ export class App {
 
   private drawNow(): void {
     const focus = this.captureFocus();
-    document.documentElement.dataset.theme = this.settings.theme;
+    // Przewodnik ma własny motyw (domyślnie jasny, jak na makiecie).
+    document.documentElement.dataset.theme = this.route.name === "guide" ? this.settings.guide_theme : this.settings.theme;
     const scrollY = window.scrollY;
     clear(this.root);
     let view: HTMLElement;
@@ -367,6 +413,10 @@ export class App {
       case "assist":
         if (!this.flow) return;
         view = flowView(this);
+        break;
+      case "guide":
+        if (!this.guide) return;
+        view = guideView(this);
         break;
       case "results":
         view = resultsView(this);
@@ -445,12 +495,16 @@ export class App {
     this.render();
   }
 
-  async startMatch(assistant = false): Promise<void> {
+  /**
+   * Start partii. Ekran startu ma „🧭 Przewodnik krok po kroku” albo „Tylko policz punkty”;
+   * tryb "assistant" (silnik flow) nie ma już przycisku i zostaje pod przyszły czytnik kart.
+   */
+  async startMatch(mode: M.StartMode = "score"): Promise<void> {
     const st = this.ui.setup!;
     const players = st.players.map((p) => ({ id: p.id, name: p.name.trim(), role: "human" as const }));
     let rec: M.MatchRecord;
     try {
-      rec = M.createMatch(st.game, st.selected, st.patches, players, new Date(), { assistant });
+      rec = M.createMatch(st.game, st.selected, st.patches, players, new Date(), { assistant: mode === "assistant", guide: mode === "guide" });
     } catch (e) {
       st.error = (e as Error).message;
       this.render();
@@ -458,7 +512,246 @@ export class App {
     }
     await this.db.saveMatch(rec);
     await this.db.rememberPlayers(players.map((p) => p.name));
-    location.hash = M.hasAssistant(rec) ? `#/assist/${rec.match_id}` : `#/play/${rec.match_id}`;
+    location.hash = M.hasGuide(rec) ? `#/guide/${rec.match_id}` : M.hasAssistant(rec) ? `#/assist/${rec.match_id}` : `#/play/${rec.match_id}`;
+  }
+
+  // ---------- Przewodnik Krok po Kroku ----------
+
+  /** Jedno polecenie Przewodnika: nowy stan, zapis od razu (IndexedDB), ostatni krok → Arkusz Punktów. */
+  guideCommand(cmd: GC.GuideCommand, tab?: GC.GuideTab): void {
+    const rec = this.match;
+    if (!rec || rec.status !== "active" || !this.guide) return;
+    const spec = rec.manifest_snapshot.guide!;
+    const r = GC.applyGuideCommand(spec, this.guide, cmd);
+    const ui = this.ui.guide;
+    if (tab) ui.tab = tab;
+    if (r.changed) {
+      this.guide = r.state;
+      this.update((m) => M.setGuideState(m, r.state));
+      Object.assign(ui, { details: false, action: null, preview: null, olderOpen: false });
+      this.stopGuideReading();
+      window.scrollTo(0, 0);
+    } else if (cmd.type === "undo") this.toast("Nie ma czego cofnąć.");
+    if (r.toSheet) {
+      void this.guideToSheet();
+      return;
+    }
+    if (r.changed && this.settings.guide_auto_read) this.guideRead();
+    this.render();
+  }
+
+  guideTab(tab: GC.GuideTab): void {
+    this.ui.guide.tab = tab;
+    window.scrollTo(0, 0);
+    this.render();
+  }
+
+  /** Zakładka „Arkusz Punktów”: istniejący arkusz tej partii; „← Wróć do Przewodnika” wraca na kartę TERAZ. */
+  async guideToSheet(): Promise<void> {
+    const rec = this.match;
+    if (!rec) return;
+    this.stopGuideReading();
+    await this.saving;
+    this.ui.step = 0;
+    this.ui.guide.tab = "guide";
+    this.ui.guide.ai = null;
+    location.hash = `#/play/${rec.match_id}`;
+  }
+
+  guideToggleDetails(): void {
+    this.ui.guide.details = !this.ui.guide.details;
+    this.render();
+  }
+
+  guideToggle(key: "olderOpen" | "upcomingOpen"): void {
+    this.ui.guide[key] = !this.ui.guide[key];
+    this.render();
+  }
+
+  guideAction(id: string | null): void {
+    this.ui.guide.action = id;
+    this.render();
+  }
+
+  guidePreview(stepId: string | null): void {
+    this.ui.guide.preview = stepId;
+    this.render();
+  }
+
+  private guideStepNow() {
+    const spec = this.match!.manifest_snapshot.guide!;
+    return resolveStep(currentStep(spec, this.guide!), this.guide!.roundCounter);
+  }
+
+  private stopGuideReading(): void {
+    if (!this.ui.guide.reading) return;
+    this.ui.guide.reading = false;
+    stopSpeaking();
+  }
+
+  private guideSay(text: string): void {
+    const ui = this.ui.guide;
+    ui.reading = true;
+    speak(text, () => {
+      if (!ui.reading) return;
+      ui.reading = false;
+      this.render();
+    });
+    this.render();
+  }
+
+  /** 🔊 Lektor: tytuł, opis i przykład karty TERAZ; ponowne kliknięcie zatrzymuje czytanie. */
+  guideRead(): void {
+    if (!this.match || !this.guide) return;
+    if (this.ui.guide.reading) {
+      this.stopGuideReading();
+      this.render();
+      return;
+    }
+    this.guideSay(GC.stepSpeech(this.guideStepNow()));
+  }
+
+  async guideReset(): Promise<void> {
+    if (!(await ask("Zacząć przewodnik od pierwszego kroku? Wpisy w Arkuszu Punktów zostają.", { title: "Reset przewodnika", okLabel: "Zacznij od nowa" }))) return;
+    this.guideCommand({ type: "reset" }, "guide");
+  }
+
+  /** 🎤 Komenda głosowa Przewodnika (jedna fraza). */
+  guideVoice(): void {
+    const ui = this.ui.guide;
+    if (ui.listening) {
+      this.stopListening?.();
+      return;
+    }
+    ui.listening = true;
+    this.render();
+    this.stopListening = listenOnce({
+      interim: () => {},
+      final: (alts) => this.handleGuideUtterance(alts),
+      error: (msg) => this.toast(msg),
+      end: () => {
+        ui.listening = false;
+        this.stopListening = null;
+        this.render();
+      },
+    });
+  }
+
+  /** Wspólne dla mikrofonu i testów: pierwszy wariant rozpoznania, który jest komendą. */
+  handleGuideUtterance(alternatives: string[]): void {
+    if (!this.match || !this.guide) return;
+    const spec = this.match.manifest_snapshot.guide!;
+    const raw = currentStep(spec, this.guide);
+    const step = this.guideStepNow();
+    const ctx = { actions: step.actions ?? [], loop: GC.hasLoop(spec, raw) && !this.guide.finished };
+    let reason = "Nie zrozumiałem.";
+    for (const text of alternatives) {
+      const c = parseGuideCommand(text, ctx);
+      if (c.kind === "error") {
+        reason = c.reason;
+        continue;
+      }
+      const ui = this.ui.guide;
+      switch (c.kind) {
+        case "next":
+          this.toast(`🎤 „${text}” → ${GC.doneButtons(spec, this.guide).find((b) => b.command.type === "complete")!.label}`);
+          return this.guideCommand({ type: "complete" }, "guide");
+        case "repeat":
+          this.toast(`🎤 „${text}” → następna runda`);
+          return this.guideCommand({ type: "repeat" }, "guide");
+        case "undo":
+          this.toast(`🎤 „${text}” → Cofnij`);
+          return this.guideCommand({ type: "undo" }, "guide");
+        case "read":
+          this.toast(`🎤 „${text}” → czytam kartę`);
+          this.stopGuideReading();
+          return this.guideRead();
+        case "details":
+          this.toast(`🎤 „${text}” → Szczegóły / Dodatki`);
+          ui.tab = "guide";
+          ui.details = true;
+          return this.render();
+        case "sheet":
+          this.toast(`🎤 „${text}” → Arkusz Punktów`);
+          return void this.guideToSheet();
+        case "action": {
+          const a = ctx.actions.find((x) => x.id === c.actionId)!;
+          this.toast(`🎤 „${text}” → ${a.title}`);
+          ui.tab = "guide";
+          ui.action = a.id;
+          if (this.settings.guide_auto_read) this.guideSay(GC.actionSpeech(a));
+          return this.render();
+        }
+      }
+    }
+    this.toast(`🎤 ${reason}`);
+  }
+
+  // ---------- 🤖 Zapytaj AI o zasadę ----------
+
+  guideAiOpen(): void {
+    this.ui.guide.ai = { question: "", file: null, busy: false, answer: "", error: "" };
+    this.render();
+  }
+
+  guideAiClose(): void {
+    this.aiAbort?.abort();
+    this.ui.guide.ai = null;
+    this.render();
+  }
+
+  guideAiFile(file: File | null): void {
+    if (!this.ui.guide.ai) return;
+    this.ui.guide.ai.file = file;
+    this.render();
+  }
+
+  private guideAiPrompt(hasPhoto: boolean): string {
+    const rec = this.match!;
+    return GC.aiQuestionPrompt({ gameTitle: rec.game_title, patchTitles: rec.patch_titles, step: this.guideStepNow(), question: this.ui.guide.ai?.question ?? "", hasPhoto });
+  }
+
+  async guideAiCopy(): Promise<void> {
+    await this.copyText(this.guideAiPrompt(false), "Skopiowano pytanie z kontekstem. Wklej je w dowolnym czacie AI.");
+  }
+
+  /** Klucz Gemini wpisuje się na ekranie „✨ Dodaj grę” w trybie Gemini. */
+  guideAiKeySettings(): void {
+    this.ui.guide.ai = null;
+    this.ui.ai = freshAi("gemini");
+  }
+
+  /** BYOK Gemini: krótka odpowiedź tekstowa; zdjęcie karty skalowane przez <canvas> (media.ts). */
+  async guideAiAsk(): Promise<void> {
+    const ai = this.ui.guide.ai;
+    if (!ai || ai.busy) return;
+    if (!ai.question.trim()) {
+      ai.error = "Wpisz albo podyktuj pytanie.";
+      return this.render();
+    }
+    Object.assign(ai, { busy: true, error: "", answer: "" });
+    this.render();
+    this.aiAbort = new AbortController();
+    try {
+      const attachments = ai.file ? [await prepareAttachment(ai.file)] : [];
+      const text = await this.provider().generate({ prompt: this.guideAiPrompt(attachments.length > 0), attachments, signal: this.aiAbort.signal, responseFormat: "text" });
+      ai.answer = text.trim();
+    } catch (e) {
+      ai.error = e instanceof GeminiError && e.kind === "aborted" ? "" : (e as Error).message;
+    } finally {
+      ai.busy = false;
+      this.aiAbort = null;
+    }
+    this.render();
+  }
+
+  guideAiAbort(): void {
+    this.aiAbort?.abort();
+  }
+
+  guideAiSpeak(): void {
+    const answer = this.ui.guide.ai?.answer;
+    if (answer) this.guideSay(answer);
   }
 
   // ---------- Asystent Rozgrywki ----------
@@ -761,7 +1054,7 @@ export class App {
     } catch (e) {
       qrError = e instanceof QrTooLongError ? "Szablon jest za duży na jeden kod QR. Użyj linku albo pliku .json." : (e as Error).message;
     }
-    this.ui.share = { game, patches, patchCount: patches.length, link, qrSvg, qrError, hasFlow: !!game.flow || patches.some((p) => !!p.operations.flow) };
+    this.ui.share = { game, patches, patchCount: patches.length, link, qrSvg, qrError, hasFlow: !!game.flow || !!game.guide || patches.some((p) => !!p.operations.flow || !!p.operations.guide) };
     return true;
   }
 

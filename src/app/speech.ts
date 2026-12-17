@@ -101,14 +101,28 @@ export function speechOutSupported(): boolean {
   return typeof globalThis.speechSynthesis !== "undefined" && typeof globalThis.SpeechSynthesisUtterance !== "undefined";
 }
 
-export function speak(text: string): void {
+export function speak(text: string, onEnd?: () => void): void {
   if (!speechOutSupported()) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "pl-PL";
+    if (onEnd) {
+      u.onend = () => onEnd();
+      u.onerror = () => onEnd();
+    }
     speechSynthesis.speak(u);
   } catch {
     // Lektor jest dodatkiem: bez dźwięku nic się nie psuje.
+  }
+}
+
+/** Zatrzymuje lektora (ponowne kliknięcie 🔊). */
+export function stopSpeaking(): void {
+  if (!speechOutSupported()) return;
+  try {
+    speechSynthesis.cancel();
+  } catch {
+    // Bez lektora nic do zatrzymania.
   }
 }

@@ -1,5 +1,6 @@
 import { cloneJson } from "./clone.ts";
 import { applyFlowPatch } from "./sanitizeFlow.ts";
+import { applyGuidePatch } from "./sanitizeGuide.ts";
 import type { GameManifest, RulePatch } from "./types.ts";
 
 /**
@@ -64,6 +65,11 @@ export function composeManifest(base: GameManifest, patches: RulePatch[]): GameM
     if (ops.solo_config) result.solo_config = cloneJson(ops.solo_config);
 
     if (ops.flow) result.flow = applyFlowPatch(result.flow, ops.flow, patch.patch_id);
+
+    if (ops.guide) {
+      const guide = applyGuidePatch(result.guide, ops.guide);
+      if (guide) result.guide = guide;
+    }
   }
   return result;
 }

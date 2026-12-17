@@ -10,3 +10,6 @@ export type { SetupCheck } from "./flow.ts";
 export { validateFlow, dryRun, FLOW_LIMITS } from "./validateFlow.ts";
 export type { FlowValidation, DryRunReport } from "./validateFlow.ts";
 export { sanitizeFlow, sanitizeFlowPatch, applyFlowPatch } from "./sanitizeFlow.ts";
+export * from "./guideTypes.ts";
+export { initGuide, completeCurrentStep, repeatRound, undoLastStep, rewindTo, jumpToStep, currentStep, stepIndex, resolveStep, withRound, ROUND_TOKEN } from "./guide.ts";
+export { sanitizeGuide, sanitizeGuidePatch, applyGuidePatch, unmatchedGuideExtensions, sanitizeGuideState, GUIDE_LIMITS } from "./sanitizeGuide.ts";

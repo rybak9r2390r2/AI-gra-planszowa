@@ -47,17 +47,20 @@ export function stripSecrets<T>(value: T): T {
 
 const SAFE_SETTINGS = ["view_mode", "no_spoilers", "wake_lock", "theme"];
 
-/** Usuwa Asystenta Rozgrywki (flow) z gry i nakładek: „Tylko punktacja” (krótszy link i kod QR). */
+/** Usuwa Asystenta Rozgrywki (flow i Przewodnik) z gry i nakładek: „Tylko punktacja” (krótszy link i kod QR). */
 export function withoutFlow(game: GameManifest, patches: RulePatch[]): { game: GameManifest; patches: RulePatch[] } {
-  const { flow: _flow, ...g } = game;
-  return {
-    game: g,
-    patches: patches.map((p) => {
-      if (!p.operations.flow) return p;
-      const { flow: _f, ...ops } = p.operations;
-      return { ...p, operations: ops };
-    }),
-  };
+  return { game: leanGame(game), patches: patches.map(leanPatch) };
+}
+
+function leanGame(game: GameManifest): GameManifest {
+  const { flow: _flow, guide: _guide, ...g } = game;
+  return g;
+}
+
+function leanPatch(p: RulePatch): RulePatch {
+  if (!p.operations.flow && !p.operations.guide) return p;
+  const { flow: _f, guide: _g, ...ops } = p.operations;
+  return { ...p, operations: ops };
 }
 
 export function gameBundle(game: GameManifest, patches: RulePatch[], now = new Date(), o: { scoreOnly?: boolean } = {}): Bundle {
@@ -171,6 +174,11 @@ export function parseBundle(raw: unknown): ParsedBundle {
         warnings.push("Pominięto uszkodzony zapis Asystenta Rozgrywki w partii (wyniki zostają).");
         delete (m as any).flow_state;
       }
+      const gs = (m as any).guide_state;
+      if (gs !== undefined && !(gs && typeof gs === "object" && typeof gs.currentStepId === "string" && Array.isArray(gs.completedStepIds))) {
+        warnings.push("Pominięto uszkodzony zapis Przewodnika w partii (wyniki zostają).");
+        delete (m as any).guide_state;
+      }
       bundle.matches.push({ ...m, manifest_snapshot: sanitizeManifest(m.manifest_snapshot).manifest });
     }
   }
@@ -238,14 +246,7 @@ function normPatch(p: RulePatch | undefined, base: GameManifest | undefined): Ru
 /** Lokalna wersja, z którą porównujemy: przy paczce „Tylko punktacja” bez Asystenta (zostaje lokalny). */
 function comparable<T extends GameManifest | RulePatch>(x: T | undefined, scoreOnly: boolean | undefined): T | undefined {
   if (!x || !scoreOnly) return x;
-  if ("meta" in x) {
-    const { flow: _f, ...rest } = x as GameManifest;
-    return rest as T;
-  }
-  const p = x as RulePatch;
-  if (!p.operations.flow) return x;
-  const { flow: _f, ...ops } = p.operations;
-  return { ...p, operations: ops } as T;
+  return ("meta" in x ? leanGame(x as GameManifest) : leanPatch(x as RulePatch)) as T;
 }
 
 export function planMerge(bundle: Bundle, ex: Existing): MergeItem[] {
@@ -298,14 +299,16 @@ export function applyMerge(bundle: Bundle, items: MergeItem[], ex: Existing): Me
     const it = items.find((i) => i.kind === kind && i.id === id);
     return !!it && (it.decision === "add" || it.decision === "overwrite");
   };
+  // Paczka „Tylko punktacja” nie kasuje lokalnego Asystenta (flow) ani Przewodnika (guide).
   const keepFlow = <T extends GameManifest | RulePatch>(incoming: T, local: T | undefined): T => {
     if (!bundle.score_only || !local) return incoming;
     if ("meta" in incoming) {
-      const f = (local as GameManifest).flow;
-      return (f ? { ...incoming, flow: f } : incoming) as T;
+      const { flow, guide } = local as GameManifest;
+      return { ...incoming, ...(flow ? { flow } : {}), ...(guide ? { guide } : {}) } as T;
     }
-    const f = (local as RulePatch).operations.flow;
-    return (f ? { ...incoming, operations: { ...(incoming as RulePatch).operations, flow: f } } : incoming) as T;
+    const { flow, guide } = (local as RulePatch).operations;
+    if (!flow && !guide) return incoming;
+    return { ...incoming, operations: { ...(incoming as RulePatch).operations, ...(flow ? { flow } : {}), ...(guide ? { guide } : {}) } } as T;
   };
   const games = bundle.games.filter((g) => take("game", g.meta.game_id)).map((g) => keepFlow(g, ex.games.find((x) => x.meta.game_id === g.meta.game_id)));
   const knownGames = new Set([...ex.games.map((g) => g.meta.game_id), ...games.map((g) => g.meta.game_id)]);
