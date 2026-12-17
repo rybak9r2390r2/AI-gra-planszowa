@@ -34,6 +34,8 @@ export interface Settings {
   starter_pack_version: number;
   /** Asystent Rozgrywki: „Uczę się zasad” (kroki przy akcjach) albo „Znam zasady” (same przyciski). */
   assistant_learning: boolean;
+  /** Asystent: lektor czyta turę i przypomnienia (speechSynthesis). */
+  assistant_voice_out: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   view_mode: "step",
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   starter_pack_version: 0,
   assistant_learning: true,
+  assistant_voice_out: false,
 };
 
 /** Ustawienia AI trzymane w osobnym rekordzie tabeli settings, żeby łatwo je wykluczyć z eksportu. */

@@ -17,16 +17,18 @@ import { computeStats } from "./stats.ts";
 import type { Stats, StatsFilter } from "./stats.ts";
 import { applyVoice, parseVoice } from "./voice.ts";
 import type { VoiceCommand } from "./voice.ts";
-import { listenOnce, speechSupported } from "./speech.ts";
+import { listenOnce, speak, speechOutSupported, speechSupported } from "./speech.ts";
 import { canvasToPng, drawPodium, podiumFileName, podiumModel } from "./podium.ts";
 import { exportableSettings } from "./db.ts";
 import { initialBuffer } from "./controls.ts";
 import { clear, h } from "./dom.ts";
 import * as M from "./match.ts";
 import { homeView, playView, resultsView, setupView } from "./views.ts";
-import { ask, choose } from "./dialog.ts";
+import { ask } from "./dialog.ts";
+import { matchFlowCommand } from "./flowVoice.ts";
 import * as FC from "./flowController.ts";
 import { flowView } from "./flowView.ts";
+import type { VoiceAction } from "./flowView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
@@ -112,19 +114,33 @@ interface Ui {
   flow: FlowUi;
 }
 
-/** Stan ekranu Asystenta, który nie jest zdarzeniem gry (odhaczone punkty list, otwarte panele). */
-export interface FlowUi {
+/** Stan ekranu Asystenta, który nie jest zdarzeniem gry (zakładka, karta kreatora, odhaczenia). */
+export interface FlowUi extends FC.WizardUi {
   matchId: string;
   /** Odhaczone punkty checklist (tylko pomoc wzrokowa, nie blokują gry). */
   checks: string[];
-  /** Tryb ręczny: panel zamykania rundy otwarty. */
-  closing: boolean;
   /** Tury jednoczesne: wybrany gracz. */
   actor: string | null;
-  varsOpen: boolean;
+  tab: FC.FlowTab;
+  settingsOpen: boolean;
+  listening: boolean;
+  voiceOutSupported: boolean;
 }
 
-const freshFlowUi = (matchId = ""): FlowUi => ({ matchId, checks: [], closing: false, actor: null, varsOpen: false });
+const freshFlowUi = (matchId = ""): FlowUi => ({
+  matchId,
+  checks: [],
+  closing: false,
+  actor: null,
+  tab: "now",
+  settingsOpen: false,
+  listening: false,
+  voiceOutSupported: speechOutSupported(),
+  step: 0,
+  key: "",
+  answer: null,
+  actionEvent: null,
+});
 
 export interface VoiceUi {
   supported: boolean;
@@ -180,6 +196,8 @@ export class App {
   ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi() };
   /** Stan Asystenta bieżącej partii (wyliczony z listy zdarzeń). */
   flow: { state: FlowState; skipped: number[] } | null = null;
+  /** Przyciski bieżącej karty Asystenta jako cele komend głosowych (wypełnia flowView). */
+  flowVoiceTargets: VoiceAction[] = [];
   private stopListening: (() => void) | null = null;
   aiSettings: AiSettings = { ...DEFAULT_AI_SETTINGS };
   private aiAbort: AbortController | null = null;
@@ -448,53 +466,114 @@ export class App {
   /** Jedna szyna zdarzeń ekranu Asystenta: zapis od razu, odrzucone zdarzenie = komunikat. */
   flowEvent(event: FlowEvent): boolean {
     if (!this.match || this.match.status !== "active" || !this.flow) return false;
-    const { rec, result } = M.flowDispatch(this.match, event, this.flow.state);
+    const prev = this.flow.state;
+    const { rec, result } = M.flowDispatch(this.match, event, prev);
     if (!result.ok) {
       this.toast(result.error.message);
       return false;
     }
+    const spec = rec.manifest_snapshot.flow!;
     this.match = rec;
     this.flow = { state: result.state, skipped: this.flow.skipped };
-    if (result.state.phase !== "playing") this.ui.flow.closing = false;
+    const ui = this.ui.flow;
+    if (event.type === "PERFORM_ACTION" || event.type === "CARD_SCANNED") {
+      const actionId = result.state.last_action?.actionId;
+      ui.actionEvent = actionId && FC.opensActionCard(spec, actionId, this.settings.assistant_learning) ? rec.flow_state!.events.length - 1 : null;
+    }
+    if (event.type === "END_ROUND" || event.type === "FINISH_GAME") ui.actionEvent = null;
+    FC.syncWizard(ui, result.state);
+    if (this.settings.assistant_voice_out && event.type !== "UNDO") {
+      const say = FC.announcement(spec, prev, result.state, rec.players, event);
+      if (say) speak(say);
+    }
     this.recalc();
     this.persist(rec);
     this.render();
     return true;
   }
 
-  /** Zamknięcie rundy: pytanie o koniec gry (bez stałej liczby rund) i wybór 1. gracza (manual_pick). */
-  async closeRound(): Promise<void> {
+  /** Zamknięcie rundy z karty kreatora (odpowiedź „koniec gry” i ewentualny 1. gracz następnej rundy). */
+  closeRound(last: boolean, nextFirstPlayerId?: string): void {
     if (!this.match || !this.flow) return;
-    const spec = this.match.manifest_snapshot.flow!;
-    const plan = FC.endRoundPlan(spec, this.flow.state);
-    let last = false;
-    if (plan.askLast) {
-      const answer = await choose({
-        title: `Koniec rundy ${this.flow.state.round}`,
-        message: plan.question,
-        options: [
-          { label: "Tak, koniec gry", value: true, tone: "accent" },
-          { label: "Nie, następna runda", value: false },
-        ],
-      });
-      if (answer === null) return;
-      last = answer;
-    }
-    let next: string | undefined;
-    if (!last && plan.pickFirst) {
-      const pick = await choose({
-        title: "Kto zaczyna następną rundę?",
-        options: this.match.players.map((p) => ({ label: p.name, value: p.id })),
-      });
-      if (pick === null) return;
-      next = pick;
-    }
-    // Panel zamykania rundy znika razem z rundą (w trybie ręcznym faza zostaje „playing”).
+    const closing = this.ui.flow.closing;
+    // W trybie ręcznym faza zostaje „playing”: karta zamykania znika razem z rundą.
     this.ui.flow.closing = false;
-    if (!this.flowEvent(FC.endRoundEvent(last, next))) {
-      this.ui.flow.closing = true;
+    if (!this.flowEvent(FC.endRoundEvent(last, nextFirstPlayerId))) {
+      this.ui.flow.closing = closing;
       this.render();
     }
+  }
+
+  flowClosing(open: boolean): void {
+    this.ui.flow.closing = open;
+    if (this.flow) FC.syncWizard(this.ui.flow, this.flow.state);
+    this.render();
+  }
+
+  closeActionCard(): void {
+    this.ui.flow.actionEvent = null;
+    this.render();
+  }
+
+  flowTab(tab: FC.FlowTab): void {
+    this.ui.flow.tab = tab;
+    window.scrollTo(0, 0);
+    this.render();
+  }
+
+  flowSettings(open: boolean): void {
+    this.ui.flow.settingsOpen = open;
+    this.render();
+  }
+
+  /** „Zakończ grę teraz” z ustawień: gra przerwana przed ostatnią rundą. */
+  async endGameNow(): Promise<void> {
+    if (!(await ask("Zakończyć grę teraz i przejść do punktacji? Cofnij nadal zadziała z arkusza przez powrót do Asystenta.", { title: "Zakończ grę", okLabel: "Zakończ" }))) return;
+    this.ui.flow.settingsOpen = false;
+    await this.finishFlow();
+  }
+
+  /** Komenda głosowa: rozpoznana fraza → ten sam przycisk, który widać na karcie. */
+  startFlowVoice(): void {
+    const ui = this.ui.flow;
+    if (ui.listening) {
+      this.stopListening?.();
+      return;
+    }
+    ui.listening = true;
+    this.render();
+    this.stopListening = listenOnce({
+      interim: () => {},
+      final: (alts) => this.handleFlowUtterance(alts),
+      error: (msg) => this.toast(msg),
+      end: () => {
+        ui.listening = false;
+        this.stopListening = null;
+        this.render();
+      },
+    });
+  }
+
+  /** Wspólne dla mikrofonu i testów: pierwszy wariant rozpoznania, który pasuje do przycisku. */
+  handleFlowUtterance(alternatives: string[]): void {
+    const targets = this.flowVoiceTargets;
+    let reason = "Nie zrozumiałem.";
+    for (const text of alternatives) {
+      const r = matchFlowCommand(text, targets.map((t) => t.target));
+      if (r.kind === "undo") {
+        this.toast(`🎤 „${text}” → Cofnij`);
+        this.flowEvent({ type: "UNDO" });
+        return;
+      }
+      if (r.kind === "target") {
+        const t = targets[r.index];
+        this.toast(`🎤 „${text}” → ${t.target.label}`);
+        t.run();
+        return;
+      }
+      reason = r.reason;
+    }
+    this.toast(`🎤 ${reason}`);
   }
 
   /** Koniec gry w Asystencie: wartości trafiają do arkusza, gdzie gracze dopisują resztę punktów. */
@@ -514,6 +593,9 @@ export class App {
     }
     await this.saving;
     this.ui.step = 0;
+    // Powrót z arkusza („🧭 Wróć do Asystenta”) zawsze na zakładkę Teraz.
+    this.ui.flow.tab = "now";
+    this.ui.flow.settingsOpen = false;
     location.hash = `#/play/${rec.match_id}`;
     if (rec.status === "active") this.toast(final ? "Wartości z Asystenta są w arkuszu. Dopisz pozostałe punkty." : "Arkusz uzupełniony wartościami z Asystenta.");
   }

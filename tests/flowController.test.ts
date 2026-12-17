@@ -198,3 +198,97 @@ describe("okna dialogowe", () => {
     }
   });
 });
+
+// ======================= Etap 2.5: kreator „jedna karta naraz” =======================
+
+const wizard = (): FC.WizardUi => ({ step: 0, key: "", answer: null, actionEvent: null, closing: false });
+const kinds = (g: ReturnType<typeof session>, ui: FC.WizardUi) => FC.phaseCards(g.spec, g.state, ui).map((c) => c.kind);
+
+describe("kreator: przygotowanie, tura, karta akcji", () => {
+  it("Na Skrzydłach: checklista → suma 5 → Kto zaczyna?; „Pomiń przygotowanie” skacze do wyboru gracza", () => {
+    const g = session(T.wingspanBase, ["wingspan-exp-oceania"]);
+    const ui = wizard();
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual(kinds(g, ui), ["setup_checklist", "setup_sum", "setup_start"]);
+    assert.equal(FC.setupStartIndex(g.spec, g.state), 2);
+    ui.step = 9;
+    assert.equal(FC.nowView(g.spec, g.state, g.rec.flow_state!.events, ui).card.kind, "setup_start", "indeks przycięty do ostatniej karty");
+  });
+
+  it("karta akcji: otwarta po akcji, zamyka ją cofnięcie samej akcji; „Znam zasady” bez szybkich przycisków = 1 kliknięcie", () => {
+    const g = session(T.wingspanBase);
+    for (const pid of ["p0", "p1"]) g.send({ type: "ADJUST_VAR", varId: "karty_start", delta: 5, playerId: pid });
+    g.send(FC.startEvent(g.state, "p0"));
+    const ui = wizard();
+    FC.syncWizard(ui, g.state);
+    assert.equal(FC.nowView(g.spec, g.state, g.rec.flow_state!.events, ui).card.kind, "choose");
+    click(g, "zloz_jaja");
+    ui.actionEvent = g.rec.flow_state!.events.length - 1;
+    assert.equal(FC.nowView(g.spec, g.state, g.rec.flow_state!.events, ui).card.kind, "action");
+    assert.equal(FC.actionNextLabel(g.spec, g.state, players), "Następny gracz: Bob →");
+    g.send({ type: "ADJUST_VAR", varId: "jaja", delta: 1, playerId: "p0" });
+    assert.ok(FC.actionCardOpen(g.state, g.rec.flow_state!.events, ui), "szybki przycisk nie zamyka karty");
+    const undone = M.flowDispatch(g.rec, { type: "UNDO" }, g.state); // cofa +1 jajo
+    const undone2 = M.flowDispatch(undone.rec, { type: "UNDO" }, undone.result.state); // cofa akcję
+    assert.ok(FC.actionCardOpen(undone.result.state, undone.rec.flow_state!.events, ui));
+    assert.ok(!FC.actionCardOpen(undone2.result.state, undone2.rec.flow_state!.events, ui), "cofnięta akcja = karta zamknięta");
+    assert.equal(FC.opensActionCard(g.spec, "zloz_jaja", false), true, "ma szybkie przyciski");
+    const plain = { ...g.spec, turn_actions: g.spec.turn_actions.map((a) => ({ ...a, quick_deltas: undefined })) };
+    assert.equal(FC.opensActionCard(plain, "zloz_jaja", false), false);
+    assert.equal(FC.opensActionCard(plain, "zloz_jaja", true), true, "tryb nauki zawsze pokazuje kartę");
+  });
+
+  it("ostatnia akcja rundy: karta akcji z „Zakończ rundę →”, potem karty końca rundy", () => {
+    const g = session(T.wingspanBase);
+    for (const pid of ["p0", "p1"]) g.send({ type: "ADJUST_VAR", varId: "karty_start", delta: 5, playerId: pid });
+    g.send(FC.startEvent(g.state, "p0"));
+    for (let i = 0; i < 16; i++) click(g, "zdobadz_pozywienie");
+    const ui = wizard();
+    ui.actionEvent = g.rec.flow_state!.events.length - 1;
+    assert.equal(g.state.phase, "round_end");
+    assert.equal(FC.nowView(g.spec, g.state, g.rec.flow_state!.events, ui).card.kind, "action");
+    assert.equal(FC.actionNextLabel(g.spec, g.state, players), "Zakończ rundę →");
+    ui.actionEvent = null;
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual(kinds(g, ui), ["round_vars", "round_checklist"]);
+    assert.equal(FC.roundCloseLabel(g.spec, g.state), "✓ Zamknij rundę");
+  });
+});
+
+describe("kreator: koniec rundy i gry (Azul)", () => {
+  it("wyniki → checklista → pytanie z flow → (po „nie”) Kto zaczyna?; nowa runda wraca do 1. karty", () => {
+    const g = session(T.azul);
+    g.send(FC.startEvent(g.state, "p0"));
+    const ui = wizard();
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual(kinds(g, ui), ["choose"]);
+    ui.closing = true;
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual(kinds(g, ui), ["round_vars", "round_checklist", "round_question"]);
+    ui.step = 2;
+    ui.answer = "no";
+    assert.deepEqual(kinds(g, ui), ["round_vars", "round_checklist", "round_question", "round_pick"]);
+    ui.closing = false;
+    g.send(FC.endRoundEvent(false, "p1"));
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual([ui.step, ui.answer], [0, null]);
+    g.send(FC.endRoundEvent(true));
+    FC.syncWizard(ui, g.state);
+    assert.deepEqual(kinds(g, ui), ["end_vars", "end_checklist"]);
+  });
+
+  it("lektor: tura, budżet, przypomnienia po akcji, koniec rundy", () => {
+    const w = session(T.wingspanBase);
+    for (const pid of ["p0", "p1"]) w.send({ type: "ADJUST_VAR", varId: "karty_start", delta: 5, playerId: pid });
+    const before = w.state;
+    w.send(FC.startEvent(w.state, "p0"));
+    assert.equal(FC.announcement(w.spec, before, w.state, players, { type: "COMPLETE_SETUP" }), "Tura: Ania. Zostało 8 akcji.");
+    const prev = w.state;
+    const ev = FC.actionButtons(w.spec, w.state, null)[2].event;
+    w.send(ev);
+    assert.equal(FC.announcement(w.spec, prev, w.state, players, ev), "Brązowe moce od prawej do lewej. Różowe moce innych graczy? Tura: Bob. Zostało 8 akcji.");
+    const same = w.state;
+    w.send({ type: "ADJUST_VAR", varId: "jaja", delta: 1, playerId: "p0" });
+    assert.equal(FC.announcement(w.spec, same, w.state, players, { type: "ADJUST_VAR", varId: "jaja", delta: 1 }), null, "korekta bez komunikatu");
+  });
+});

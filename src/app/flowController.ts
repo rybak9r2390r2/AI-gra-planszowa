@@ -1,6 +1,6 @@
 // Model ekranu Asystenta Rozgrywki: co pokazać w danej fazie i jakie zdarzenie wysłać po kliknięciu.
 // Bez DOM i bez IndexedDB (testy w Node). Widok: flowView.ts, szyna zdarzeń: App.flowEvent().
-import type { FlowEvent, FlowState, FlowVariableDef, GameFlowSpec, Player } from "../engine/index.ts";
+import type { FlowEvent, FlowState, FlowVariableDef, GameFlowSpec, Player, RecordedFlowEvent } from "../engine/index.ts";
 import { setupProblems, visibleVariables } from "../engine/index.ts";
 import * as M from "./match.ts";
 
@@ -235,4 +235,160 @@ export function endTurnLabel(spec: GameFlowSpec, s: FlowState): string | null {
 export function resumeHref(rec: M.MatchRecord): string {
   const flow = M.flowStateOf(rec);
   return flow && flow.state.phase !== "finished" ? `#/assist/${rec.match_id}` : `#/play/${rec.match_id}`;
+}
+
+// ---------- Etap 2.5: kreator „jedna karta naraz” i zakładki ----------
+
+export type FlowTab = "now" | "players" | "stages";
+
+export type NowCardKind =
+  | "setup_checklist"
+  | "setup_sum"
+  | "setup_start"
+  | "choose"
+  | "action"
+  | "round_vars"
+  | "round_checklist"
+  | "round_question"
+  | "round_pick"
+  | "end_vars"
+  | "end_checklist"
+  | "finished";
+
+export interface NowCard {
+  kind: NowCardKind;
+  /** Tylko setup_sum: id reguły sumy. */
+  ruleId?: string;
+}
+
+/** Stan kreatora po stronie ekranu (nie jest zdarzeniem gry). */
+export interface WizardUi {
+  /** Indeks karty w bieżącej fazie. */
+  step: number;
+  /** Faza i runda, dla której liczony jest step (zmiana = powrót do pierwszej karty). */
+  key: string;
+  /** Odpowiedź na pytanie o koniec gry: „nie” odsłania kartę wyboru 1. gracza. */
+  answer: "no" | null;
+  /** Indeks zdarzenia akcji, której karta jest otwarta (null = wybór akcji). */
+  actionEvent: number | null;
+  /** Tryb ręczny: gracz otworzył zamykanie rundy. */
+  closing: boolean;
+}
+
+export function wizardKey(s: FlowState, closing: boolean): string {
+  const phase = s.phase === "playing" && closing ? "closing" : s.phase;
+  return `${phase}:${s.round}`;
+}
+
+/** Nowa faza albo runda: kreator wraca do pierwszej karty. */
+export function syncWizard(ui: WizardUi, s: FlowState): void {
+  if (s.phase !== "playing") ui.closing = false;
+  const key = wizardKey(s, ui.closing);
+  if (ui.key !== key) {
+    ui.key = key;
+    ui.step = 0;
+    ui.answer = null;
+  }
+}
+
+/** Karty fazy (bez karty akcji, która nakłada się na rundę). */
+export function phaseCards(spec: GameFlowSpec, s: FlowState, ui: Pick<WizardUi, "answer" | "closing">): NowCard[] {
+  if (s.phase === "setup") {
+    const cards: NowCard[] = [];
+    if (spec.setup.some((r) => r.kind === "checklist")) cards.push({ kind: "setup_checklist" });
+    for (const r of sumRules(spec, s, [])) cards.push({ kind: "setup_sum", ruleId: r.ruleId });
+    cards.push({ kind: "setup_start" });
+    return cards;
+  }
+  if (s.phase === "round_end" || (s.phase === "playing" && ui.closing)) {
+    const plan = endRoundPlan(spec, s);
+    const cards: NowCard[] = [];
+    if (roundVars(spec).length) cards.push({ kind: "round_vars" });
+    if (spec.end_of_round.length) cards.push({ kind: "round_checklist" });
+    if (plan.askLast) cards.push({ kind: "round_question" });
+    if (plan.pickFirst && (!plan.askLast || ui.answer === "no")) cards.push({ kind: "round_pick" });
+    if (!cards.length) cards.push({ kind: "round_checklist" });
+    return cards;
+  }
+  if (s.phase === "playing") return [{ kind: "choose" }];
+  if (s.phase === "game_end") {
+    const cards: NowCard[] = [];
+    if (correctionVars(spec, s).player.length || correctionVars(spec, s).global.length) cards.push({ kind: "end_vars" });
+    cards.push({ kind: "end_checklist" });
+    return cards;
+  }
+  return [{ kind: "finished" }];
+}
+
+/** Indeks ostatniego zdarzenia akcji w dzienniku (−1 = brak). */
+export function lastActionEventIndex(events: readonly RecordedFlowEvent[]): number {
+  for (let i = events.length - 1; i >= 0; i--) if (events[i].type === "PERFORM_ACTION" || events[i].type === "CARD_SCANNED") return i;
+  return -1;
+}
+
+/** Karta akcji jest otwarta, dopóki gracz jej nie zamknie, a cofnięcie samej akcji ją zamyka. */
+export function actionCardOpen(s: FlowState, events: readonly RecordedFlowEvent[], ui: Pick<WizardUi, "actionEvent">): boolean {
+  if (ui.actionEvent === null || !s.last_action) return false;
+  if (s.phase !== "playing" && s.phase !== "round_end") return false;
+  return lastActionEventIndex(events) === ui.actionEvent;
+}
+
+/**
+ * Czy po akcji pokazać jej kartę. „Znam zasady” + akcja bez szybkich przycisków = od razu
+ * następna tura (1 kliknięcie). W trybie nauki karta zawsze pokazuje kroki i przypomnienia.
+ */
+export function opensActionCard(spec: GameFlowSpec, actionId: string, learning: boolean): boolean {
+  const a = spec.turn_actions.find((x) => x.id === actionId);
+  if (!a) return false;
+  return learning ? true : !!a.quick_deltas?.length;
+}
+
+export interface NowView {
+  card: NowCard;
+  index: number;
+  total: number;
+}
+
+export function nowView(spec: GameFlowSpec, s: FlowState, events: readonly RecordedFlowEvent[], ui: WizardUi): NowView {
+  if (actionCardOpen(s, events, ui)) return { card: { kind: "action" }, index: 0, total: 1 };
+  const cards = phaseCards(spec, s, ui);
+  const index = Math.max(0, Math.min(ui.step, cards.length - 1));
+  return { card: cards[index], index, total: cards.length };
+}
+
+/** Indeks karty „Kto zaczyna?” (Pomiń przygotowanie). */
+export function setupStartIndex(spec: GameFlowSpec, s: FlowState): number {
+  return phaseCards(spec, s, { answer: null, closing: false }).length - 1;
+}
+
+/** Tekst głównego przycisku karty akcji. */
+export function actionNextLabel(spec: GameFlowSpec, s: FlowState, players: Player[]): string {
+  if (s.phase === "round_end") return "Zakończ rundę →";
+  if (spec.rounds.turn_order === "simultaneous") return "Dalej →";
+  const cur = s.player_ids[s.current_player_index];
+  if (s.last_action && cur === s.last_action.playerId) return "Dalej →";
+  return `Następny gracz: ${nameOf(players, cur)} →`;
+}
+
+/** Ostatnia karta zamykania rundy bez pytania i bez wyboru gracza zamyka rundę jednym przyciskiem. */
+export function roundCloseLabel(spec: GameFlowSpec, s: FlowState): string {
+  return endRoundPlan(spec, s).lastByCount ? "🏁 Koniec gry →" : "✓ Zamknij rundę";
+}
+
+/** Lektor: krótki komunikat po zdarzeniu (np. „Tura: Ania. Zostało 7 akcji.”). null = cisza. */
+export function announcement(spec: GameFlowSpec, prev: FlowState, next: FlowState, players: Player[], event: FlowEvent): string | null {
+  const parts: string[] = [];
+  if ((event.type === "PERFORM_ACTION" || event.type === "CARD_SCANNED") && next.last_action?.triggers.length) parts.push(next.last_action.triggers.join(". "));
+  if (next.phase === "round_end" && prev.phase !== "round_end") parts.push(`Koniec rundy ${next.round}.`);
+  else if (next.phase === "game_end" && prev.phase !== "game_end") parts.push("Koniec gry. Czas na punktację.");
+  else if (next.phase === "playing" && spec.rounds.turn_order === "sequential") {
+    const newRound = prev.round !== next.round || prev.phase !== "playing";
+    if (newRound || prev.current_player_index !== next.current_player_index) {
+      const pid = next.player_ids[next.current_player_index];
+      if (prev.round !== next.round) parts.push(`Runda ${next.round}.`);
+      parts.push(`Tura: ${nameOf(players, pid)}.`);
+      if (spec.rounds.mode === "fixed_budget") parts.push(`Zostało ${actionsWord(next.budgets[pid] ?? 0)}.`);
+    }
+  }
+  return parts.length ? parts.join(" ") : null;
 }

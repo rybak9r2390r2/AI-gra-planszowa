@@ -95,3 +95,20 @@ export function listenOnce(h: ListenHandlers, lang = "pl-PL"): () => void {
   }
   return () => rec.abort();
 }
+
+/** Lektor Asystenta (speechSynthesis). Brak wsparcia albo błąd = cisza, gra działa dalej. */
+export function speechOutSupported(): boolean {
+  return typeof globalThis.speechSynthesis !== "undefined" && typeof globalThis.SpeechSynthesisUtterance !== "undefined";
+}
+
+export function speak(text: string): void {
+  if (!speechOutSupported()) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "pl-PL";
+    speechSynthesis.speak(u);
+  } catch {
+    // Lektor jest dodatkiem: bez dźwięku nic się nie psuje.
+  }
+}
