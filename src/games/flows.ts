@@ -15,16 +15,16 @@ export const wingspanFlow: GameFlowSpec = {
     { id: "cel_rundy", label: "Punkty za cel rundy", scope: "round", initial: 0, min: 0, maps_to_score_row: "round_goals" },
   ],
   setup: [
-    { id: "rozdanie", label: "Każdy dostaje 5 kart ptaków, 5 żetonów pożywienia (po 1 rodzaju) i 2 karty bonusowe", kind: "checklist" },
+    { id: "rozdanie", label: "Każdy wybiera razem 5 rzeczy, np. 3 karty ptaków i 2 żetony pożywienia. Do wyboru ma 5 kart i 5 żetonów, po 1 z każdego rodzaju", kind: "checklist" },
     {
       id: "wybor_startowy",
-      label: "Zatrzymaj łącznie 5 kart ptaków i żetonów pożywienia",
+      label: "Ile kart i żetonów zatrzymujesz? Razem 5",
       kind: "sum_budget",
       hint: "Za każdą zatrzymaną kartę ptaka oddajesz 1 żeton pożywienia.",
       variable_ids: ["karty_start", "jedzenie_start"],
       target_sum: 5,
     },
-    { id: "bonus", label: "Zatrzymaj 1 z 2 kart bonusowych", kind: "checklist" },
+    { id: "bonus", label: "Każdy ogląda 2 karty bonusowe i zatrzymuje 1", kind: "checklist" },
     { id: "tacka", label: "Wyłóż 3 karty na tackę i wrzuć kości do karmnika", kind: "checklist" },
   ],
   rounds: {
@@ -90,7 +90,7 @@ export const wingspanOceaniaFlow: FlowPatch = {
     { id: "nektar_laka", label: "Wydany nektar (Łąka)", scope: "player", initial: 0, min: 0, maps_to_score_row: "nectar_grassland" },
     { id: "nektar_woda", label: "Wydany nektar (Mokradła)", scope: "player", initial: 0, min: 0, maps_to_score_row: "nectar_wetland" },
   ],
-  add_setup: [{ id: "nektar_start", label: "Każdy dostaje 1 nektar (oprócz 5 żetonów pożywienia)", kind: "checklist" }],
+  add_setup: [{ id: "nektar_start", label: "Każdy dostaje jeszcze 1 nektar, poza wybranymi 5 rzeczami", kind: "checklist" }],
   extend_actions: [
     {
       action_id: "zagraj_ptaka",
