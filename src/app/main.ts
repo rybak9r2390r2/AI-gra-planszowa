@@ -25,7 +25,7 @@ import { clear, h } from "./dom.ts";
 import * as M from "./match.ts";
 import { homeView, playView, resultsView, setupView } from "./views.ts";
 import { ask } from "./dialog.ts";
-import { matchFlowCommand } from "./flowVoice.ts";
+import { matchFlowCommand, relevantAlternatives } from "./flowVoice.ts";
 import * as FC from "./flowController.ts";
 import { flowView } from "./flowView.ts";
 import type { VoiceAction } from "./flowView.ts";
@@ -606,7 +606,7 @@ export class App {
   handleFlowUtterance(alternatives: string[]): void {
     const targets = this.flowVoiceTargets;
     let reason = "Nie zrozumiałem.";
-    for (const text of alternatives) {
+    for (const text of relevantAlternatives(alternatives)) {
       const r = matchFlowCommand(text, targets.map((t) => t.target));
       if (r.kind === "undo") {
         this.toast(`🎤 „${text}” → Cofnij`);
@@ -635,7 +635,13 @@ export class App {
     const rec = this.match;
     if (!rec) return;
     if (rec.status === "active" && M.hasAssistant(rec)) {
-      const next = M.applyFlowToScoreSheet(rec, this.flow?.state);
+      const state = this.flow?.state;
+      const conflicts = M.flowConflicts(rec, state);
+      const useAssistant =
+        conflicts.length > 0 &&
+        (await ask(`${conflicts.map((c) => M.conflictLabel(rec, c)).join("; ")}.`, { title: "Która wartość jest dobra?", okLabel: "Weź z Asystenta", cancelLabel: "Zostaw z arkusza" }));
+      if (this.match !== rec) return;
+      const next = M.applyFlowToScoreSheet(rec, state, useAssistant ? "assistant" : "manual");
       this.match = next;
       this.persist(next);
     }

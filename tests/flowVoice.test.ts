@@ -1,7 +1,7 @@
 // Etap 2.5: komendy głosowe Asystenta dopasowywane do przycisków bieżącej karty.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { matchFlowCommand, normalize, similar } from "../src/app/flowVoice.ts";
+import { matchFlowCommand, normalize, relevantAlternatives, similar } from "../src/app/flowVoice.ts";
 import type { VoiceTarget } from "../src/app/flowVoice.ts";
 
 const wingspan: VoiceTarget[] = [{ label: "Zagraj ptaka" }, { label: "Zdobądź pożywienie" }, { label: "Złóż jaja" }, { label: "Dobierz karty" }];
@@ -60,5 +60,29 @@ describe("flowVoice", () => {
     const none = matchFlowCommand("banan", wingspan);
     assert.equal(none.kind, "error");
     if (none.kind === "error") assert.match(none.reason, /Zagraj ptaka/);
+  });
+});
+
+describe("flowVoice: zaprzeczenia", () => {
+  const card: VoiceTarget[] = [{ label: "Gotowe, dalej →", primary: true }, { label: "Zagraj ptaka" }, { label: "🏁 Przejdź do punktacji", aliases: ["punktacja"] }];
+  const answers: VoiceTarget[] = [{ label: "Nie, kolejna runda →", aliases: ["nie", "kolejna runda", "dalej"] }, { label: "Tak, koniec gry 🏁", aliases: ["tak", "koniec gry"] }];
+
+  it("fraza z „nie” niczego nie klika", () => {
+    for (const t of ["jeszcze nie gotowe", "niegotowe", "nie idź dalej", "nie cofaj", "nie cofnie się", "nie zagrywaj ptaka"]) assert.equal(pick(t, card), "error", t);
+    assert.equal(pick("dalej", card), "Gotowe, dalej →");
+    assert.equal(pick("cofnij", card), "undo");
+    assert.equal(pick("cofaj", card), "undo");
+  });
+
+  it("na pytanie o koniec gry „nie” nadal odpowiada, ale nigdy nie kończy gry", () => {
+    assert.equal(pick("nie", answers), "Nie, kolejna runda →");
+    assert.equal(pick("jeszcze nie", answers), "Nie, kolejna runda →");
+    assert.notEqual(pick("to nie koniec gry", answers), "Tak, koniec gry 🏁");
+    assert.equal(pick("tak", answers), "Tak, koniec gry 🏁");
+  });
+
+  it("różne warianty tej samej wypowiedzi: wygrywa ten z „nie”", () => {
+    assert.deepEqual(relevantAlternatives(["gotowe", "nie gotowe"]), ["nie gotowe"]);
+    assert.deepEqual(relevantAlternatives(["dalej", "daley"]), ["dalej", "daley"]);
   });
 });

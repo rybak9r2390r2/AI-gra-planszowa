@@ -34,7 +34,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 289 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 298 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -157,4 +157,4 @@ Ekran `#/nfc` (Ustawienia → „Test naklejek NFC”) sprawdza, czy telefon czy
 
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. `e2e/nfc.playwright.js` sprawdza test NFC z atrapą `NDEFReader`; prawdziwe naklejki wymagają telefonu. `e2e/guide.playwright.js` przechodzi Przewodnik po Twierdzy. Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. `e2e/nfc.playwright.js` sprawdza test NFC z atrapą `NDEFReader`; prawdziwe naklejki wymagają telefonu. `e2e/guide.playwright.js` przechodzi Przewodnik po Twierdzy, a `e2e/corrections.playwright.js` sprawdza ręczne poprawki w arkuszu i komendy z „nie”. Nie są częścią `npm test`, bo wymagają przeglądarki.

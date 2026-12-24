@@ -20,6 +20,8 @@ export interface MatchRecord extends MatchState {
    * Przebieg (flow) pochodzi z manifest_snapshot, więc edycja szablonu nie zmienia trwającej partii.
    */
   flow_state?: PersistedFlowState;
+  /** Wartości ostatnio przekazane z Asystenta do arkusza: po nich widać, co gracz poprawił ręcznie. */
+  flow_exported?: MatchState["inputs"];
 }
 
 export function newId(prefix: string): string {
@@ -265,15 +267,87 @@ export function flowDispatch(rec: MatchRecord, event: FlowEvent, current?: FlowS
   return { rec: touch(rec, { flow_state: result.persisted }), result };
 }
 
-/**
- * Mostek do arkusza: wartości z Asystenta wypełniają odpowiadające im wiersze (pozostałe wpisy
- * zostają). Gracz może je potem dowolnie poprawić w arkuszu.
- */
-export function applyFlowToScoreSheet(rec: MatchRecord, state?: FlowState): MatchRecord {
-  if (!hasAssistant(rec)) return rec;
+/** Wartość poprawiona ręcznie, choć Asystent ma już inną niż ta, którą wtedy przekazał. */
+export interface FlowConflict {
+  pid: string;
+  rowId: string;
+  /** Numer rundy od 0 (tylko wiersze rundowe). */
+  round?: number;
+  manual: unknown;
+  assistant: unknown;
+}
+
+/** Porównanie wartości arkusza niezależne od kolejności kluczy. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const norm = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  return JSON.stringify(a, norm) === JSON.stringify(b, norm);
+}
+
+/** Zero albo brak wpisu, także w liście i wpisie rundy. */
+function isBlank(v: unknown): boolean {
+  if (v && typeof v === "object") return Object.values(v).every(isBlank);
+  return v === undefined || v === null || v === 0;
+}
+
+function mergeFlow(rec: MatchRecord, state: FlowState | undefined, prefer: "manual" | "assistant"): { inputs: MatchState["inputs"]; exported: MatchState["inputs"]; conflicts: FlowConflict[] } {
   const st = state ?? flowStateOf(rec)!.state;
   const exported = exportFlowToScoreSheet(rec.manifest_snapshot.flow!, st, rec.manifest_snapshot);
+  const conflicts: FlowConflict[] = [];
+  const pick = (pid: string, rowId: string, current: unknown, before: unknown, now: unknown, round?: number): unknown => {
+    if (sameValue(current, before) || sameValue(current, now)) return now; // gracz nic nie zmienił
+    if (before === undefined) {
+      // Pierwsze przekazanie: zero nie kasuje wpisu i odwrotnie.
+      if (isBlank(current)) return now;
+      if (isBlank(now)) return current;
+    } else if (sameValue(before, now)) return current; // zmienił tylko gracz
+    conflicts.push({ pid, rowId, ...(round === undefined ? {} : { round }), manual: current, assistant: now });
+    return prefer === "assistant" ? now : current;
+  };
   const inputs: MatchState["inputs"] = {};
-  for (const p of rec.players) inputs[p.id] = { ...(rec.inputs[p.id] ?? {}), ...(exported[p.id] ?? {}) };
-  return touch(rec, { inputs });
+  for (const { id: pid } of rec.players) {
+    const mine: Record<string, unknown> = { ...(rec.inputs[pid] ?? {}) };
+    for (const [rowId, now] of Object.entries(exported[pid] ?? {})) {
+      const before = rec.flow_exported?.[pid]?.[rowId];
+      let value: unknown;
+      if (rec.manifest_snapshot.rows.find((r) => r.id === rowId)?.module === "round_tracker") {
+        // Każda runda osobno: poprawka w 1. rundzie nie blokuje wartości z 2.
+        const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+        const [c, b, n] = [list(mine[rowId]), list(before), list(now)];
+        const merged = Array.from({ length: Math.max(c.length, n.length) }, (_, r) => pick(pid, rowId, c[r], b[r], n[r], r));
+        while (merged.length && merged.at(-1) === undefined) merged.pop();
+        value = merged;
+      } else value = pick(pid, rowId, mine[rowId], before, now);
+      if (value === undefined) delete mine[rowId];
+      else mine[rowId] = value;
+    }
+    inputs[pid] = mine;
+  }
+  return { inputs, exported, conflicts };
+}
+
+/** Wpisy, o które trzeba zapytać: zmienił je i gracz w arkuszu, i Asystent. */
+export function flowConflicts(rec: MatchRecord, state?: FlowState): FlowConflict[] {
+  return hasAssistant(rec) ? mergeFlow(rec, state, "manual").conflicts : [];
+}
+
+/**
+ * Mostek do arkusza: wartości z Asystenta wypełniają odpowiadające im wiersze (pozostałe wpisy
+ * zostają). Ręczna poprawka zostaje, dopóki Asystent nie ma nowej wartości; wtedy decyduje prefer.
+ */
+export function applyFlowToScoreSheet(rec: MatchRecord, state?: FlowState, prefer: "manual" | "assistant" = "manual"): MatchRecord {
+  if (!hasAssistant(rec)) return rec;
+  const { inputs, exported } = mergeFlow(rec, state, prefer);
+  return touch(rec, { inputs, flow_exported: exported });
+}
+
+/** Np. „Ania, Jaja: w arkuszu 7, w Asystencie 6”. */
+export function conflictLabel(rec: MatchRecord, c: FlowConflict): string {
+  const show = (v: unknown): string => {
+    if (Array.isArray(v)) return v.length ? v.map(show).join(" + ") : "puste";
+    if (v && typeof v === "object") return `${show((v as any).main ?? 0)}, kara ${show((v as any).penalty ?? 0)}`;
+    return v === undefined || v === null ? "puste" : String(v);
+  };
+  const name = rec.players.find((p) => p.id === c.pid)?.name ?? "";
+  const row = rec.manifest_snapshot.rows.find((r) => r.id === c.rowId)?.label ?? c.rowId;
+  return `${name}, ${row}${c.round === undefined ? "" : ` (runda ${c.round + 1})`}: w arkuszu ${show(c.manual)}, w Asystencie ${show(c.assistant)}`;
 }

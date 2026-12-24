@@ -58,23 +58,40 @@ function score(textWords: string[], alias: string): number {
 
 const MIN_SCORE = 6;
 
+/** „Jeszcze nie gotowe”, „nie cofaj”, także zapisane razem („niegotowe”). */
+export function isNegated(text: string): boolean {
+  return /\b(nie|nigdy)\b|\bniegotow/.test(normalize(text));
+}
+
+/** Gdy choć jeden wariant rozpoznania zawiera „nie”, pozostałe warianty nie mogą niczego kliknąć. */
+export function relevantAlternatives(alternatives: string[]): string[] {
+  const negated = alternatives.filter(isNegated);
+  return negated.length ? negated : alternatives;
+}
+
 /**
  * Wybiera przycisk dla rozpoznanej frazy. Kolejność: „cofnij”, najlepsze dopasowanie do tekstu
  * przycisku, a gdy nic nie pasuje: słowo nawigacji („dalej”, „gotowe”, „następny”, „koniec tury”)
- * uruchamia główny przycisk karty.
+ * uruchamia główny przycisk karty. Fraza z „nie” może trafić tylko w przycisk, który sam ma „nie”.
  */
 export function matchFlowCommand(text: string, targets: VoiceTarget[]): FlowVoiceResult {
   const n = normalize(text);
   const tw = words(text);
   if (!n) return { kind: "error", reason: "Nie usłyszałem komendy." };
-  if (n.split(" ").some((w) => w.startsWith("cofn"))) return { kind: "undo" };
-  const scored = targets.map((t, index) => ({ index, s: Math.max(...[t.label, ...(t.aliases ?? [])].map((a) => score(tw, a))) }));
+  const negated = isNegated(text);
+  if (!negated && n.split(" ").some((w) => w.startsWith("cofn") || w.startsWith("cofaj"))) return { kind: "undo" };
+  const scored = targets.map((t, index) => {
+    const phrases = [t.label, ...(t.aliases ?? [])];
+    const allowed = !negated || phrases.some(isNegated);
+    return { index, s: allowed ? Math.max(...phrases.map((a) => score(tw, a))) : 0 };
+  });
   const best = Math.max(0, ...scored.map((x) => x.s));
   if (best >= MIN_SCORE) {
     const top = scored.filter((x) => x.s === best);
     if (top.length === 1) return { kind: "target", index: top[0].index };
     return { kind: "error", reason: `Niejednoznaczne: ${top.map((x) => `„${targets[x.index].label}”`).join(" czy ")}?` };
   }
+  if (negated) return { kind: "error", reason: `Słyszę „${text.trim()}”, więc nic nie klikam.` };
   const nav = n.split(" ").some((w) => NAV.includes(w)) || /\bkoniec tury\b/.test(n);
   const primary = targets.findIndex((t) => t.primary);
   if (nav && primary >= 0) return { kind: "target", index: primary };
