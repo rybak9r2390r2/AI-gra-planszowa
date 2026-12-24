@@ -32,6 +32,11 @@ import type { VoiceAction } from "./flowView.ts";
 import { emptyLog, logFailure, logRead, scanNfc } from "./nfc.ts";
 import type { NfcLog, NfcProblem } from "./nfc.ts";
 import { nfcView } from "./nfcView.ts";
+import { findGuide } from "../games/guides.ts";
+import type { GuideSpec } from "../games/guides.ts";
+import { advance, restoreGuide, startGuide } from "./guide.ts";
+import type { GuideState } from "./guide.ts";
+import { guideView } from "./guideView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
@@ -45,6 +50,7 @@ type Route =
   | { name: "incoming"; payload: string }
   | { name: "stats" }
   | { name: "nfc" }
+  | { name: "guide"; guideId: string }
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
   | { name: "assist"; matchId: string }
@@ -117,6 +123,15 @@ interface Ui {
   podium: { url: string; blob: Blob; name: string } | null;
   flow: FlowUi;
   nfc: NfcUi;
+  guide: GuideUi | null;
+}
+
+/** Przewodnik: state = null oznacza ekran wyboru graczy i trudności. */
+interface GuideUi {
+  spec: GuideSpec;
+  state: GuideState | null;
+  names: string[];
+  difficulty: number;
 }
 
 /** Ekran testu naklejek. Dziennik żyje do zamknięcia aplikacji (to próba, nie dane gry). */
@@ -196,6 +211,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "import-data") return { name: "import-data" };
   if (parts[0] === "stats") return { name: "stats" };
   if (parts[0] === "nfc") return { name: "nfc" };
+  if (parts[0] === "guide" && parts[1]) return { name: "guide", guideId: parts[1] };
   if (parts[0] === "edit" && (parts[1] === "game" || parts[1] === "patch") && parts[2]) return { name: "edit", kind: parts[1], id: parts[2] };
   return { name: "home" };
 }
@@ -207,7 +223,7 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi(), nfc: { phase: "off", log: emptyLog(), problem: null } };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi(), nfc: { phase: "off", log: emptyLog(), problem: null }, guide: null };
   /** Stan Asystenta bieżącej partii (wyliczony z listy zdarzeń). */
   flow: { state: FlowState; skipped: number[] } | null = null;
   /** Przyciski bieżącej karty Asystenta jako cele komend głosowych (wypełnia flowView). */
@@ -284,6 +300,15 @@ export class App {
       } else if (route.name === "stats") {
         this.matches = await this.db.listMatches();
         this.ui.stats.data = computeStats(this.matches, this.ui.stats.filter);
+      } else if (route.name === "guide") {
+        const spec = findGuide(route.guideId);
+        if (!spec) {
+          location.hash = "#/";
+          return;
+        }
+        await this.saving;
+        const state = restoreGuide(spec, await this.db.getGuide(spec.id));
+        this.ui.guide = { spec, state, names: state?.players ?? ["", ""], difficulty: state?.difficulty ?? spec.difficulty.initial };
       } else if (route.name !== "nfc") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -411,6 +436,10 @@ export class App {
         break;
       case "nfc":
         view = nfcView(this);
+        break;
+      case "guide":
+        if (!this.ui.guide) return;
+        view = guideView(this);
         break;
     }
     this.root.appendChild(view);
@@ -1266,6 +1295,30 @@ export class App {
     location.hash = `#/game/${encodeURIComponent(gameId)}`;
   }
 
+  // ---------- Przewodnik ----------
+
+  startGuide(skipSetup: boolean): void {
+    const g = this.ui.guide!;
+    const state = startGuide(g.spec, g.names, g.difficulty);
+    this.setGuide(skipSetup ? { ...advance(g.spec, state, g.spec.turnStart), trail: [] } : state);
+  }
+
+  /** Każdy krok zapisuje się od razu: telefon może zgasnąć albo zamknąć kartę w trakcie gry. */
+  setGuide(state: GuideState | null): void {
+    const g = this.ui.guide!;
+    g.state = state;
+    this.saving = this.saving.then(() => this.db.saveGuide(g.spec.id, state)).catch((e) => console.error("Zapis Przewodnika nie powiódł się", e));
+    window.scrollTo(0, 0);
+    this.render();
+    this.syncWakeLock();
+  }
+
+  newGuide(): void {
+    const g = this.ui.guide!;
+    g.names = [...(g.state?.players ?? g.names)];
+    this.setGuide(null);
+  }
+
   // ---------- Test NFC ----------
 
   startNfc(): void {
@@ -1314,9 +1367,14 @@ export class App {
 
   // ---------- Screen Wake Lock ----------
 
+  private guideRunning(): boolean {
+    const s = this.ui.guide?.state;
+    return this.route.name === "guide" && !!s && s.end !== "win" && s.end !== "lose";
+  }
+
   async syncWakeLock(): Promise<void> {
     // Przykładanie naklejek to nie dotykanie ekranu: bez blokady telefon zgasłby w trakcie testu.
-    const needed = this.ui.nfc.phase === "on" || (this.settings.wake_lock && this.inActiveMatch());
+    const needed = this.ui.nfc.phase === "on" || (this.settings.wake_lock && (this.inActiveMatch() || this.guideRunning()));
     const want = needed && document.visibilityState === "visible";
     try {
       if (want && !this.wakeLock && "wakeLock" in navigator) {

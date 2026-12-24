@@ -20,6 +20,10 @@ Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 - [ ] **Etap 3**: skill AI generujący flow
 - [ ] **Etap 4**: czytnik kart (ESP32 BLE HID)
 
+Przewodnik (co teraz zrobić, bez liczenia punktów):
+
+- [x] **Twierdza: Oblężenie Runedar**: ekran `#/guide/runedar`, przygotowanie, tura krok po kroku, zasady w skrócie, wariant solo
+
 Czytanie kart telefonem (naklejki NFC):
 
 - [x] **Test naklejek**: ekran `#/nfc` (`src/app/nfc.ts`, `nfcView.ts`), jeszcze bez połączenia z grami
@@ -30,7 +34,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 281 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 289 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -55,6 +59,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
 | UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
 | Asystent (UI) | `src/app/flowController.ts`, `flowView.ts`, `flowVoice.ts`, `dialog.ts` | Model ekranu bez DOM (testy w Node), widok `#/assist/<partia>`, okna `<dialog>` zamiast `confirm()`. |
+| Przewodnik | `src/games/guides.ts`, `src/app/guide.ts`, `guideView.ts` | Kroki gry jako dane, logika tur bez DOM (testy w Node), ekran `#/guide/<gra>`. |
 | Naklejki NFC | `src/app/nfc.ts`, `nfcView.ts` | Nakładka na Web NFC i dziennik odczytów bez DOM (testy w Node), ekran testu `#/nfc`. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
@@ -127,6 +132,12 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 - **Komendy głosowe** (🎤 obok głównego przycisku, tylko gdy przeglądarka ma `SpeechRecognition`): `flowVoice.ts` dopasowuje frazę do przycisków widocznych na karcie, bez polskich znaków i końcówek („ptak” → Zagraj ptaka, „nektar las”, „znacznik”, „Ania”, „losuj”, „tak” / „nie”). „dalej”, „gotowe”, „następny”, „koniec tury” uruchamiają główny przycisk, „cofnij” cofa. Niejednoznaczna fraza (np. samo „nektar”) nic nie robi i podpowiada warianty. Komenda działa od razu (jak kliknięcie), a komunikat pokazuje, co wykonała.
 - **Lektor** (🔊, domyślnie wyłączony, `speechSynthesis`): czyta przypomnienia po akcji i turę, np. „Tura: Bob. Zostało 7 akcji.”, oraz koniec rundy i gry.
 
+## Przewodnik
+
+Prosty tryb: na ekranie jest jeden krok albo pytanie, a odpowiedź prowadzi do następnego. Nie śledzi kart ani figurek. Partia zapisuje się po każdym kroku (rekord `guide:<gra>` w `settings`), ale nie trafia do historii ani do kopii zapasowej.
+
+Nowa gra to nowy obiekt `GuideSpec` w `src/games/guides.ts`: kroki, przyciski z przejściami, zmiany dla gry solo, zasady w skrócie i warunki końca. `tests/guide.test.ts` sprawdza dla każdej gry, czy nie ma ślepych zaułków i nieużywanych kroków.
+
 ## Test naklejek NFC
 
 Ekran `#/nfc` (Ustawienia → „Test naklejek NFC”) sprawdza, czy telefon czyta naklejki przez przeglądarkę.
@@ -146,4 +157,4 @@ Ekran `#/nfc` (Ustawienia → „Test naklejek NFC”) sprawdza, czy telefon czy
 
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. `e2e/nfc.playwright.js` sprawdza test NFC z atrapą `NDEFReader`; prawdziwe naklejki wymagają telefonu. Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. `e2e/nfc.playwright.js` sprawdza test NFC z atrapą `NDEFReader`; prawdziwe naklejki wymagają telefonu. `e2e/guide.playwright.js` przechodzi Przewodnik po Twierdzy. Nie są częścią `npm test`, bo wymagają przeglądarki.

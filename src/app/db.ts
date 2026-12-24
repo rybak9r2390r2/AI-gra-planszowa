@@ -323,6 +323,16 @@ export class Db {
     }
   }
 
+  /** Trwająca gra z Przewodnikiem (osobno dla każdej gry). Kształt sprawdza restoreGuide(). */
+  async getGuide(id: string): Promise<unknown> {
+    const r = (await req(this.db.transaction("settings").objectStore("settings").get(`guide:${id}`))) as { value: unknown } | undefined;
+    return r?.value ?? null;
+  }
+
+  async saveGuide(id: string, value: unknown): Promise<void> {
+    await this.put("settings", { key: `guide:${id}`, value });
+  }
+
   /** Rekordy ustawień do eksportu (bez klucza API i szkicu). */
   async exportSettings(): Promise<{ key: string; value: unknown }[]> {
     return exportableSettings(await this.all<{ key: string; value: unknown }>("settings"));
