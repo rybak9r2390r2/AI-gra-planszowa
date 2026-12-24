@@ -143,6 +143,8 @@ function settingToggle(label: string, value: boolean, onChange: (v: boolean) => 
 export function setupView(app: App): HTMLElement {
   const st = app.ui.setup!;
   const game = st.game;
+  /** Gra ma Przewodnik z planszą, który sam przekaże punkty. */
+  const guide = GUIDES.find((g) => g.end.kind === "score" && g.end.fill && g.id === game.meta.game_id.split("-")[0]);
   let composed: GameManifest | null = null;
   let composeError = "";
   try {
@@ -292,7 +294,8 @@ export function setupView(app: App): HTMLElement {
       composed?.flow
         ? [
             h("button", { type: "button", class: "btn", "data-testid": "start", onclick: () => app.startMatch(false) }, "Tylko policz punkty"),
-            h("button", { type: "button", class: "btn accent wide", "data-testid": "start-assistant", onclick: () => app.startMatch(true) }, "🧭 Zagraj z Asystentem"),
+            h("button", { type: "button", class: `btn ${guide ? "" : "accent wide"}`, "data-testid": "start-assistant", onclick: () => app.startMatch(true) }, guide ? "Asystent" : "🧭 Zagraj z Asystentem"),
+            guide ? h("a", { class: "btn accent wide", "data-testid": "start-guide", href: `#/guide/${guide.id}` }, "Zagraj z planszą") : null,
           ]
         : h("button", { type: "button", class: "btn accent wide", "data-testid": "start", disabled: !composed, onclick: () => app.startMatch(false) }, "▶ Rozpocznij partię"),
     ),

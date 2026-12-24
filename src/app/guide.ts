@@ -30,15 +30,29 @@ const LAST_ROUND = "last_round";
 const LAST_TURN = "last_turn";
 const lastTurns = (s: GuideState): Record<string, number> => ({ [LAST_ROUND]: 1, [LAST_TURN]: s.pos.turn + s.players.length });
 
+/** Runda od 0, tura w rundzie (wszystkich graczy razem) i liczba tur na osobę. */
+function roundAt(spec: GuideSpec, n: number, turn: number): { round: number; inRound: number; each: number } {
+  const t = spec.rounds?.turnsEach;
+  if (!Array.isArray(t)) return t ? { round: Math.floor(turn / (n * t)), inRound: turn % (n * t), each: t } : { round: 0, inRound: turn, each: 0 };
+  let rest = turn;
+  for (const [round, each] of t.entries()) {
+    if (rest < each * n) return { round, inRound: rest, each };
+    rest -= each * n;
+  }
+  return { round: t.length, inRound: 0, each: 0 };
+}
+
 export function playerAt(spec: GuideSpec, n: number, turn: number): number {
   if (!spec.rounds?.rotate) return turn % n;
-  return (Math.floor(turn / (n * spec.rounds.turnsEach)) + turn) % n;
+  const { round, inRound } = roundAt(spec, n, turn);
+  return (round + inRound) % n;
 }
 
 export function context(spec: GuideSpec, s: GuideState): GuideCtx {
   const n = s.players.length;
   const { turn, vars } = s.pos;
-  return { n, choice: s.choice, turn, own: Math.floor(turn / n), player: playerAt(spec, n, turn), names: s.players, v: (k) => vars[k] ?? 0 };
+  const { round, inRound, each } = roundAt(spec, n, turn);
+  return { n, choice: s.choice, turn, own: Math.floor(turn / n), player: playerAt(spec, n, turn), names: s.players, round, left: each - Math.floor(inRound / n), v: (k) => vars[k] ?? 0 };
 }
 
 /** Przechodzi przez kroki, które od razu odsyłają dalej. */
@@ -82,7 +96,7 @@ export function advance(spec: GuideSpec, s: GuideState, o: Pick<GuideOption, "go
     return settle(spec, { ...kept, pos: { ...kept.pos, step: o.go } });
   }
   const turn = s.pos.turn + 1;
-  const newRound = !!spec.rounds && turn % (s.players.length * spec.rounds.turnsEach) === 0;
+  const newRound = !!spec.rounds && roundAt(spec, s.players.length, turn).inRound === 0;
   if ((newRound && lastRound(s)) || (vars[LAST_TURN] && turn > vars[LAST_TURN])) return { ...s, trail, pos: { ...s.pos, vars }, end: "open" };
   return settle(spec, { ...s, trail, pos: { turn, step: (newRound && spec.rounds!.start) || spec.turnStart, vars } });
 }
@@ -93,7 +107,7 @@ export function nextLabel(spec: GuideSpec, s: GuideState, o: GuideOption): strin
   if (next.end) return "Koniec gry!";
   if (spec.simultaneous) return `Runda ${next.pos.turn + 1}`;
   if (s.players.length === 1) return "Następna tura";
-  if (spec.rounds && next.pos.step === spec.rounds.start) return "Nowa runda";
+  if (spec.rounds && next.pos.step === spec.rounds.start) return Array.isArray(spec.rounds.turnsEach) ? "Koniec rundy" : "Nowa runda";
   return `Teraz ${next.players[currentPlayer(spec, next)]}`;
 }
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { GUIDES } from "../src/games/guides.ts";
 import { myceliaGuide as M } from "../src/games/guideMycelia.ts";
 import { runedarGuide as R } from "../src/games/guideRunedar.ts";
+import { wingspanGuide as W } from "../src/games/guideWingspan.ts";
 import { critterGuide as C } from "../src/games/guideCritter.ts";
 import { trainGuide as T } from "../src/games/guideTrain.ts";
 import { STARTER_GAMES } from "../src/games/templates.ts";
@@ -11,7 +12,7 @@ import { sandcastlesGuide as K } from "../src/games/guideSandcastles.ts";
 import type { GuideSpec } from "../src/games/guideTypes.ts";
 import * as G from "../src/app/guide.ts";
 import type { GuideState } from "../src/app/guide.ts";
-import { ICON_NAMES } from "../src/app/guideArt.ts";
+import { ICON_NAMES, SCENE_NAMES } from "../src/app/guideArt.ts";
 import { parseRoute } from "../src/app/main.ts";
 import { installFakeIndexedDB } from "./fake-idb.ts";
 import { Db } from "../src/app/db.ts";
@@ -42,12 +43,15 @@ describe("Przewodnik: dane gier", () => {
             if (s.end) s = G.startGuide(spec, Array(n).fill(""), c.value, true);
             const step = G.currentStep(spec, s);
             seen.add(s.pos.step);
-            assert.ok(step.options.length >= 1 && step.options.length <= 4, s.pos.step);
+            const slots = [...(step.row ?? []), ...step.options.flatMap((o) => o.slots ?? [])];
+            assert.ok(!step.scene || SCENE_NAMES.includes(step.scene), step.scene);
+            const moves = [...step.options, ...slots.flatMap((x) => x.tap ?? [])];
+            assert.ok(step.options.length >= 1 && step.options.length <= (step.pad ? 10 : 4), s.pos.step);
             assert.ok(!step.stage || spec.stages.some((x) => x.id === step.stage), s.pos.step);
-            for (const ic of [step.icon, ...step.options.flatMap((o) => o.icon ?? []), ...spec.rules.map((r) => r.icon), ...G.statusFor(spec, s).map((x) => x.icon)]) assert.ok(ICON_NAMES.includes(ic), `ikona ${ic}`);
+            for (const ic of [step.icon, ...step.options.flatMap((o) => o.icon ?? []), ...slots.map((x) => x.icon), ...(step.gains ? [step.gains.icon] : []), ...spec.rules.map((r) => r.icon), ...G.statusFor(spec, s).map((x) => x.icon)]) assert.ok(ICON_NAMES.includes(ic), `ikona ${ic}`);
             assert.doesNotMatch(JSON.stringify(step), /undefined|NaN/);
             const before = s;
-            s = G.advance(spec, s, step.options[rnd(step.options.length)]);
+            s = G.advance(spec, s, moves[rnd(moves.length)]);
             assert.deepEqual(G.back(spec, s).pos, before.pos, "cofnięcie wraca do poprzedniego kroku");
           }
         }
@@ -283,6 +287,103 @@ describe("Przewodnik: Zwierzęce Rewolucje", () => {
       assert.ok(t.meta.players.max >= g.players.max);
       }
     }
+  });
+});
+
+describe("Przewodnik: Na Skrzydłach", () => {
+  const fly = (n = 2, choice = 2) => G.startGuide(W, ["Ania", "Bartek", "Celina", "Darek"].slice(0, n), choice, true);
+  const pick = (s: GuideState, label: string) => {
+    const o = G.currentStep(W, s).options.find((x) => x.label === label);
+    assert.ok(o, `${s.pos.step}: ${label}`);
+    return G.advance(W, s, o);
+  };
+  const bird = (s: GuideState, home: string, points: number, power = "Bez mocy") => {
+    const out = pick(pick(pick(walk(W, s, "bird"), home), String(points)), power);
+    return power === "Biała" ? walk(W, out, "next") : out;
+  };
+  const subs = (s: GuideState) => G.currentStep(W, s).options.map((o) => o.sub);
+  const text = (s: GuideState) => { const x = G.currentStep(W, s); return [x.title, ...(x.offers ?? []), ...(x.lines ?? []), x.alert ?? ""].join(" "); };
+  const board = (s: GuideState, p: number) => W.team!.board(G.context(W, s), p).map((o) => o.slots!.filter((x) => x.kind === "bird").map((x) => `${x.label}${x.power}`));
+  /** Sama akcja siedliska. */
+  const visit = (s: GuideState, home: string) => walk(W, s, home, "next");
+
+  it("pole siedliska i koszt w jajach wynikają z ptaków tej osoby", () => {
+    let s = fly();
+    assert.deepEqual(subs(s).slice(1), ["Weź 1 kość", "Złóż 1 jajo", "Dobierz karty: pole 1"]);
+    s = bird(s, "Las", 3);
+    assert.deepEqual(subs(s).slice(1, 3), ["Weź 1 kość", "Złóż 1 jajo"], "Bartek ma pustą planszę");
+    s = visit(s, "laka");
+    assert.deepEqual(subs(s).slice(1, 3), ["Weź 2 kości", "Złóż 1 jajo"]);
+    assert.deepEqual(subs(walk(W, s, "bird")), ["Oddaj 1 jajo", "Bez jaj", "Bez jaj"]);
+    assert.match(text(walk(W, s, "las")), /Weź 2 kości z karmnika.*rzuć wszystkimi/);
+    assert.deepEqual(subs(fly(2, 1)).slice(1), ["Weź 1 kość", "Złóż 2 jaja", "Dobierz 1 kartę"], "plansza podstawowa");
+  });
+
+  it("brązowe moce idą od prawej, a inne kolory przypominają się we właściwej chwili", () => {
+    let s = fly();
+    s = bird(s, "Las", 1, "Brązowa");
+    s = bird(s, "Łąka", 2, "Różowa");
+    s = bird(s, "Las", 3, "Biała");
+    s = visit(s, "woda");
+    s = bird(s, "Las", 4, "Brązowa");
+    s = bird(s, "Mokradła", 0, "Turkusowa");
+    const forest = walk(W, s, "las");
+    assert.match(text(forest), /brązowe moce po kolei: pole 3, pole 1\./);
+    assert.match(text(forest), /różowa moc\? Bartek: Łąka, pole 1\./);
+    assert.deepEqual(G.currentStep(W, forest).row!.map((x) => x.order ?? 0), [2, 0, 1, 0, 0, 0]);
+    assert.doesNotMatch(text(walk(W, visit(s, "las"), "las")), /różowa/, "własna różowa moc nie działa w swojej turze");
+    while (s.pos.step === "turn") s = visit(s, "laka");
+    assert.match(text(s), /Turkusowe moce działają teraz\. Bartek: Mokradła, pole 1/);
+  });
+
+  it("ptaka można przenieść albo zdjąć, także na planszy innej osoby, i wraca się do gry", () => {
+    let s = bird(bird(fly(), "Las", 5, "Brązowa"), "Las", 2);
+    s = bird(s, "Las", 7);
+    const tap = (st: GuideState, p: number, row: number, i: number) => G.advance(W, st, W.team!.board(G.context(W, st), p)[row].slots![i].tap!);
+    let t = pick(tap(s, 0, 0, 0), "Przenieś na Łąkę");
+    assert.equal(t.pos.step, "turn");
+    assert.deepEqual(board(t, 0), [["7none"], ["5brown"], []]);
+    t = pick(tap(t, 1, 0, 0), "Zdejmij z planszy");
+    assert.deepEqual(board(t, 1), [[], [], []]);
+    assert.deepEqual(board(G.back(W, G.back(W, t)), 1), [["2none"], [], []]);
+    // W trakcie akcji: co już wzięte, nie zmienia się po przelocie ptaka.
+    let a = walk(W, visit(s, "laka"), "las");
+    assert.match(text(a), /Weź 2 kości/);
+    a = pick(G.advance(W, a, G.currentStep(W, a).row![1].tap!), "Przenieś na Mokradła");
+    assert.equal(a.pos.step, "las");
+    assert.match(text(a), /Weź 2 kości/);
+    assert.deepEqual(board(a, 0), [["5brown"], [], ["7none"]]);
+  });
+
+  it("8, 7, 6, 5 tur, zmiana pierwszej osoby, cele i punkty trafiają do kalkulatora", () => {
+    let s = bird(bird(fly(), "Las", 5), "Łąka", 9);
+    const starts: string[] = [];
+    let turns = 2;
+    while (!s.end) {
+      if (s.pos.step === "round_end") {
+        starts.push(`${turns}`);
+        s = pick(pick(walk(W, s, "goal"), "4"), "1");
+        if (s.pos.vars.cel_0_3 !== undefined) { s = walk(W, s, "end"); continue; }
+        starts.push(who(W, s));
+        s = walk(W, s, "turn");
+      }
+      s = visit(s, "laka");
+      turns++;
+    }
+    assert.deepEqual(starts, ["16", "Bartek", "30", "Ania", "42", "Bartek", "52"]);
+    assert.equal(G.back(W, s).pos.step, "fresh");
+    assert.equal(W.team!.points(G.context(W, s), 1), 13);
+    assert.ok(W.end.kind === "score");
+    assert.deepEqual(W.end.fill!(G.context(W, s)), {
+      patches: ["wingspan-exp-oceania"],
+      inputs: [{ birds: [5], round_goals: [4, 4, 4, 4] }, { birds: [9], round_goals: [1, 1, 1, 1] }],
+    });
+  });
+
+  it("pełne plansze: znika zagrywanie ptaków", () => {
+    const s = fly();
+    for (const home of ["las", "laka", "woda"]) for (let i = 0; i < 5; i++) s.pos.vars[`b_0_${home}_${i}`] = 11;
+    assert.deepEqual(G.currentStep(W, s).options.map((o) => o.go), ["las", "laka", "woda"]);
   });
 });
 

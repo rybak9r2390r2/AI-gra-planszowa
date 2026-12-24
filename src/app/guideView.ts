@@ -1,5 +1,5 @@
 // Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
-import type { GuideSpec, GuideStep } from "../games/guideTypes.ts";
+import type { GuideOption, GuideSlot, GuideSpec, GuideStep } from "../games/guideTypes.ts";
 import * as G from "./guide.ts";
 import type { GuideState } from "./guide.ts";
 import { icon, scene } from "./guideArt.ts";
@@ -23,11 +23,11 @@ export function guideTile(spec: GuideSpec): HTMLElement {
   );
 }
 
-function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[], dock: (Node | null)[]): HTMLElement {
+function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[], dock: (Node | null)[], place?: string, table: Node | null = null): HTMLElement {
   return h(
     "main",
-    { class: `guide g-${spec.theme}` },
-    scene(spec.theme),
+    { class: `guide g-${spec.theme} ${place ? `at-${place}` : ""} ${table ? "wide" : ""}` },
+    scene(place ?? spec.theme),
     h(
       "header",
       { class: "g-top" },
@@ -37,6 +37,7 @@ function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[
     ),
     h("div", { class: "g-body" }, body),
     h("div", { class: "g-dock" }, dock),
+    table,
   );
 }
 
@@ -87,17 +88,89 @@ function startView(app: App, spec: GuideSpec): HTMLElement {
 
 // ---------- krok ----------
 
-function stepCard(step: GuideStep, id: string): HTMLElement {
+type Go = (o: GuideOption) => void;
+
+function slotsRow(slots: GuideSlot[], go: Go): HTMLElement {
+  return h(
+    "div",
+    { class: "g-slots", style: `--n:${slots.length}` },
+    slots.map((x, i) => {
+      const body = [icon(x.icon), h("b", null, x.label), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
+      const attrs = { class: `g-slot ${x.kind} ${x.power ? `pow-${x.power}` : ""}`, "data-slot": i };
+      return x.tap ? h("button", { ...attrs, type: "button", "aria-label": `${x.name}. ${x.tap.label}`, onclick: () => go(x.tap!) }, body) : h("span", { ...attrs, "aria-hidden": "true" }, body);
+    }),
+  );
+}
+
+/** Pas planszy: cały jest przyciskiem, a ptaki na nim można dotknąć osobno. */
+function panel(o: Omit<GuideOption, "go"> & { go?: string }, go: Go): HTMLElement {
+  const text = [o.icon ? icon(o.icon) : null, h("span", null, h("small", null, o.label), h("b", null, o.sub))];
+  return h(
+    "div",
+    { class: `g-panel t-${o.tone} ${o.slots ? "" : "bare"}` },
+    o.go ? h("button", { type: "button", class: "g-panel-go", "data-go": o.go, "data-tone": o.tone, onclick: () => go(o as GuideOption) }, text) : h("div", { class: "g-panel-go" }, text),
+    o.slots ? slotsRow(o.slots, go) : null,
+  );
+}
+
+function stepCard(step: GuideStep, id: string, go: Go): HTMLElement {
   const lines = step.lines ?? [];
+  const gains = step.gains;
   return h(
     "section",
     { class: `g-card ${lines.length > 3 ? "long" : ""}`, role: "status", "data-testid": "guide-step", "data-step": id },
     icon(step.icon, "g-medal"),
     h("h2", null, step.title),
+    gains ? h("div", { class: "g-gains", "aria-hidden": "true" }, Array.from({ length: gains.n }, () => icon(gains.icon))) : null,
+    step.row ? slotsRow(step.row, go) : null,
+    step.offers?.map((l) => h("p", { class: "g-offer" }, h("b", null, "Możesz"), h("span", null, l))),
     lines.length === 1 ? h("p", { class: "g-line" }, lines[0]) : lines.length ? h("ol", null, lines.map((l) => h("li", null, l))) : null,
     step.note ? h("p", { class: "g-note" }, step.note) : null,
+    step.alert ? h("p", { class: "g-alert" }, icon("p_pink"), h("span", null, step.alert)) : null,
     step.danger ? h("p", { class: "g-danger" }, step.danger) : null,
   );
+}
+
+/** Wszyscy gracze jak w grze: czyja tura, ile punktów, a po dotknięciu plansza tej osoby. */
+function teamBar(app: App, spec: GuideSpec, s: GuideState, now: number | null): HTMLElement {
+  const c = G.context(spec, s);
+  return h(
+    "div",
+    { class: "g-team" },
+    s.players.map((name, p) => {
+      const points = spec.team!.points(c, p);
+      return h("button", { type: "button", class: p === now ? "on" : "", "data-peek": p, "aria-label": `Plansza: ${name}, punkty: ${points}`, onclick: () => app.guidePeek(p) }, avatar(name, p), h("b", null, points));
+    }),
+  );
+}
+
+/** Duży ekran (komputer, telewizor): plansze wszystkich naraz. Na telefonie ukryte. */
+function tableView(app: App, spec: GuideSpec, s: GuideState, now: number | null): HTMLElement {
+  const c = G.context(spec, s);
+  const go: Go = (o) => app.setGuide(G.advance(spec, s, o));
+  return h(
+    "aside",
+    { class: `g-table c${Math.min(3, Math.ceil(s.players.length / 2))}`, "aria-label": "Plansze wszystkich graczy" },
+    s.players.map((name, p) =>
+      h(
+        "section",
+        { class: p === now ? "on" : "" },
+        h("div", { class: "g-peek" }, avatar(name, p), h("h2", null, name), h("b", null, icon("star"), spec.team!.points(c, p))),
+        h("div", { class: "g-panels" }, spec.team!.board(c, p).map((o) => panel(o, go))),
+      ),
+    ),
+  );
+}
+
+function peekSheet(app: App, spec: GuideSpec, s: GuideState, p: number): HTMLElement {
+  const close = () => app.guidePeek(null);
+  const c = G.context(spec, s);
+  const go: Go = (o) => app.setGuide(G.advance(spec, s, o));
+  return sheet(spec, close, `Plansza: ${s.players[p]}`, [
+    h("div", { class: "g-peek" }, avatar(s.players[p], p), h("h2", null, s.players[p]), h("b", { "data-testid": "guide-peek-points" }, icon("star"), spec.team!.points(c, p))),
+    h("div", { class: "g-panels" }, spec.team!.board(c, p).map((o) => panel(o, go))),
+    h("p", { class: "g-note" }, spec.team!.note),
+  ]);
 }
 
 function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
@@ -105,18 +178,23 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
   const step = G.currentStep(spec, s);
   const player = G.currentPlayer(spec, s);
   const stage = spec.stages.findIndex((x) => x.id === step.stage);
-  const everyone = !!spec.simultaneous || !!spec.rounds && s.pos.step === spec.rounds.start;
+  const everyone = !!step.everyone || !!spec.simultaneous || !!spec.rounds && s.pos.step === spec.rounds.start;
   const setup = step.stage ? null : G.setupProgress(spec, s);
   const status = step.stage ? G.statusFor(spec, s) : [];
-  const steps = setup ? setup.of : spec.stages.length;
-  const at = setup ? setup.at - 1 : stage;
+  // Rundy o różnej długości: kropki to kostki akcji, jak na planszy.
+  const c = G.context(spec, s);
+  const cubes = Array.isArray(spec.rounds?.turnsEach) ? spec.rounds.turnsEach : null;
+  const each = cubes?.[c.round] ?? 0;
+  const steps = setup ? setup.of : cubes ? (everyone ? 0 : each) : spec.stages.length;
+  const at = setup ? setup.at - 1 : cubes ? each - c.left : stage;
   const top = h(
     "div",
     { class: "g-who", "data-testid": "guide-player" },
     step.stage && !everyone && s.players.length > 1 ? avatar(s.players[player], player) : null,
-    h("div", null, h("b", null, setup ? "Przygotowanie" : spec.simultaneous ? `Runda ${s.pos.turn + 1} z ${spec.simultaneous}` : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : spec.stages[stage].label)),
+    h("div", null, h("b", null, setup ? "Przygotowanie" : spec.simultaneous ? `Runda ${s.pos.turn + 1} z ${spec.simultaneous}` : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : cubes && !everyone ? `Runda ${c.round + 1} z ${cubes.length} · zostało: ${c.left}` : spec.stages[stage].label)),
   );
-  const run = (o: (typeof step.options)[number]) => app.setGuide(G.advance(spec, s, o));
+  const run: Go = (o) => app.setGuide(G.advance(spec, s, o));
+  const panels = step.options.some((o) => o.tone);
   const pics = step.options.length > 2;
   return h(
     "div",
@@ -126,21 +204,24 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
       spec,
       top,
       [
-        h("div", { class: "g-dots", "aria-hidden": "true" }, Array.from({ length: steps }, (_, i) => h("i", { class: i === at ? "on" : i < at ? "done" : "" }))),
+        spec.team && !setup ? teamBar(app, spec, s, everyone ? null : player) : null,
+        h("div", { class: `g-dots ${cubes && !setup ? "cubes" : ""}`, "aria-hidden": "true" }, Array.from({ length: steps }, (_, i) => h("i", { class: i === at ? "on" : i < at ? "done" : "" }))),
         G.lastRound(s) ? h("p", { class: "g-banner" }, spec.end.kind === "score" ? "Ostatnie tury!" : "Ostatnia runda!") : null,
-        stepCard(step, s.pos.step),
+        panels
+          ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(o, run))))
+          : stepCard(step, s.pos.step, run),
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
-        status.length ? h("ul", { class: "g-status", "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
+        status.length ? h("ul", { class: `g-status n${status.length}`, "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
       ],
       [
-        h(
+        panels ? null : h(
           "div",
-          { class: `g-options ${pics ? "pics" : ""}` },
+          { class: `g-options ${step.pad ? "pad" : pics ? "pics" : ""}`, style: step.pad ? `--n:${step.pad}` : "" },
           // Przy pytaniu zostaje odpowiedź, a kto gra dalej, jest pod nią mniejszym drukiem.
           step.options.map((o, i) => {
-            const next = o.go === "next" || o.go === "last" ? G.nextLabel(spec, s, o) : "";
+            const next = !step.pad && (o.go === "next" || o.go === "last") ? G.nextLabel(spec, s, o) : "";
             const asked = step.options.length > 1;
-            return btn(next && !asked ? next : o.label, () => run(o), { class: i === 0 && !pics ? "main" : "", "data-go": o.go }, o.icon, asked ? next : "");
+            return btn(next && !asked ? next : o.label, () => run(o), { class: i === 0 && !step.pad && !pics ? "main" : "", "data-go": o.go, ...(step.pad ? { "data-num": o.label } : {}) }, o.icon, asked ? next || o.sub : "");
           }),
         ),
         h(
@@ -155,25 +236,26 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
               ],
         ),
       ],
+      step.scene,
+      spec.team && !setup ? tableView(app, spec, s, everyone ? null : player) : null,
     ),
     g.sheet === null ? null : rulesSheet(app, spec, s, g.sheet),
+    g.peek === null || !spec.team ? null : peekSheet(app, spec, s, g.peek),
+  );
+}
+
+function sheet(spec: GuideSpec, close: () => void, label: string, body: (Node | null)[]): HTMLElement {
+  return h(
+    "div",
+    { class: `g-backdrop g-${spec.theme}`, onclick: (e: Event) => { if (e.target === e.currentTarget) close(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === "Escape") close(); } },
+    h("div", { class: "g-sheet", role: "dialog", "aria-modal": "true", "aria-label": label, "data-testid": "guide-sheet" }, body, btn("Zamknij", close, { class: "main", "data-testid": "guide-sheet-close" })),
   );
 }
 
 function rulesSheet(app: App, spec: GuideSpec, s: GuideState, open: string): HTMLElement {
-  const close = () => app.guideSheet(null);
   const all = G.rulesFor(spec, s);
   const shown = open ? all.filter((r) => r.title === open) : all;
-  return h(
-    "div",
-    { class: `g-backdrop g-${spec.theme}`, onclick: (e: Event) => { if (e.target === e.currentTarget) close(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === "Escape") close(); } },
-    h(
-      "div",
-      { class: "g-sheet", role: "dialog", "aria-modal": "true", "aria-label": open || "Zasady w skrócie", "data-testid": "guide-sheet" },
-      shown.map((r) => h("details", { open: !!open }, h("summary", null, icon(r.icon), r.title), h("ul", null, r.lines.map((l) => h("li", null, l))))),
-      btn("Zamknij", close, { class: "main", "data-testid": "guide-sheet-close" }),
-    ),
-  );
+  return sheet(spec, () => app.guideSheet(null), open || "Zasady w skrócie", shown.map((r) => h("details", { open: !!open }, h("summary", null, icon(r.icon), r.title), h("ul", null, r.lines.map((l) => h("li", null, l))))));
 }
 
 // ---------- koniec gry ----------

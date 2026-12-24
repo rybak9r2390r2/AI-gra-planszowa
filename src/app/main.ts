@@ -60,7 +60,7 @@ interface SetupState {
   game: GameManifest;
   patches: RulePatch[];
   selected: string[];
-  players: { id: string; name: string }[];
+  players: { id: string; name: string; /** Punkty przyniesione z Przewodnika. */ inputs?: Record<string, unknown> }[];
   error?: string;
 }
 
@@ -134,6 +134,8 @@ interface GuideUi {
   choice: number;
   /** Otwarta zasada; "" = wszystkie, null = zamknięte. */
   sheet: string | null;
+  /** Podglądana plansza gracza. */
+  peek: number | null;
 }
 
 /** Ekran testu naklejek. Dziennik żyje do zamknięcia aplikacji (to próba, nie dane gry). */
@@ -238,7 +240,7 @@ export class App {
   private saving: Promise<void> = Promise.resolve();
   private wakeLock: WakeLockSentinel | null = null;
   private waitingWorker: ServiceWorker | null = null;
-  private replay: { gameId: string; selected?: string[]; names: string[] } | null = null;
+  private replay: { gameId: string; selected?: string[]; names: string[]; inputs?: Record<string, unknown>[] } | null = null;
 
   private root: HTMLElement;
   private toastRoot: HTMLElement | null = null;
@@ -310,7 +312,7 @@ export class App {
         }
         await this.saving;
         const state = restoreGuide(spec, await this.db.getGuide(spec.id));
-        this.ui.guide = { spec, state, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null };
+        this.ui.guide = { spec, state, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null, peek: null };
       } else if (route.name !== "nfc") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -356,7 +358,7 @@ export class App {
       game,
       patches,
       selected: replay?.selected ?? M.defaultPatchSelection(patches),
-      players: Array.from({ length: count }, (_, i) => ({ id: M.newId("p"), name: names[i] ?? "" })),
+      players: Array.from({ length: count }, (_, i) => ({ id: M.newId("p"), name: names[i] ?? "", inputs: replay?.inputs?.[i] })),
     };
   }
 
@@ -506,6 +508,7 @@ export class App {
       this.render();
       return;
     }
+    for (const p of st.players) for (const [row, value] of Object.entries(p.inputs ?? {})) rec = M.setInput(rec, p.id, row, value);
     await this.db.saveMatch(rec);
     await this.db.rememberPlayers(players.map((p) => p.name));
     location.hash = M.hasAssistant(rec) ? `#/assist/${rec.match_id}` : `#/play/${rec.match_id}`;
@@ -1310,15 +1313,30 @@ export class App {
     this.setGuide(startGuide(g.spec, g.names, g.choice, skipSetup));
   }
 
-  /** Koniec gry z punktami: kalkulator z tymi samymi osobami. */
-  scoreGuide(): void {
+  /** Koniec gry z punktami: kalkulator z tymi samymi osobami, a gdy część punktów jest znana, od razu arkusz. */
+  async scoreGuide(): Promise<void> {
     const g = this.ui.guide!;
     if (g.spec.end.kind !== "score" || !g.state) return;
     const { rival } = g.spec.end;
-    const game = g.spec.end.game(context(g.spec, g.state));
+    const c = context(g.spec, g.state);
+    const game = g.spec.end.game(c);
     const names = [...g.state.players, ...(rival && g.state.players.length === 1 ? [rival] : [])];
-    this.replay = { gameId: game, names };
+    const fill = g.spec.end.fill?.(c);
+    const replay = { gameId: game, names, selected: fill?.patches, inputs: fill?.inputs };
+    this.replay = replay;
+    if (fill) {
+      await this.prepareSetup(game);
+      await this.startMatch(false);
+      if (!this.ui.setup?.error) return;
+      this.replay = replay;
+    }
     location.hash = `#/new/${game}`;
+  }
+
+  /** Plansza innej osoby. */
+  guidePeek(player: number | null): void {
+    this.ui.guide!.peek = player;
+    this.render();
   }
 
   guideSheet(topic: string | null): void {
@@ -1331,6 +1349,7 @@ export class App {
     const g = this.ui.guide!;
     g.state = state;
     g.sheet = null;
+    g.peek = null;
     this.saving = this.saving.then(() => this.db.saveGuide(g.spec.id, state)).catch((e) => console.error("Zapis Przewodnika nie powiódł się", e));
     window.scrollTo(0, 0);
     this.render();

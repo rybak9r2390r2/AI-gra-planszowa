@@ -46,6 +46,21 @@ const ICONS: Record<string, string> = {
   bell: `<path d="M8 48a24 24 0 0 1 48 0z" fill="#ffd166"/><path d="M5 50h54v7H5z" fill="#8a5a33"/><circle cx="32" cy="19" r="5" fill="#e8823a"/><path d="M17 42q3-9 11-11" stroke="#fff6e0" stroke-width="4" fill="none"/>`,
   fridge: `<rect x="15" y="5" width="34" height="52" rx="5" fill="#bfe8f5"/><path d="M15 24h34"/><path d="M22 12v7M22 30v12" stroke-width="4"/>`,
   burger: `<path d="M9 28c1-13 10-19 23-19s22 6 23 19z" fill="#e8a04a"/><path d="M7 31q6 7 12 0 6 7 13 0 6 7 13 0 6 7 12 0v5H7z" fill="#7cc04b"/><path d="M8 38h48v7H8z" fill="#7a4327"/><path d="M9 47h46c0 6-4 9-9 9H18c-5 0-9-3-9-9z" fill="#e8a04a"/><path d="M22 18h1M32 15h1M42 19h1" stroke="#fff6e0" stroke-width="4"/>`,
+  bird: `<path d="M58 21l-11-3c-3-6-10-9-16-6-7 3-8 9-11 15C16 35 9 41 3 45l15 1c5 6 13 8 20 5 9-4 12-13 11-23z" fill="#5aa9d6"/><path d="M22 30c7 3 14 1 19-4 1 10-7 18-19 17z" fill="#2c6d9c"/><path d="M47 18l11 3-10 5z" fill="#f2b233"/><circle cx="40" cy="19" r="2.6" fill="#1b1410"/><path d="M28 53v7M35 52v8"/>`,
+  egg: `<path d="M32 6c11 0 19 17 19 30a19 19 0 0 1-38 0C13 23 21 6 32 6z" fill="#e9dcc3"/><path d="M24 26h1M38 22h1M30 40h1M41 38h1M23 42h1" stroke="#a88f6c" stroke-width="4"/>`,
+  flower: `<g fill="#f06aa6"><circle cx="32" cy="15" r="10"/><circle cx="48" cy="27" r="10"/><circle cx="42" cy="46" r="10"/><circle cx="22" cy="46" r="10"/><circle cx="16" cy="27" r="10"/></g><circle cx="32" cy="32" r="9" fill="#ffd166"/>`,
+  h_wing: `<path d="M32 3l29 29-29 29L3 32z" fill="#7a3fa8"/><path d="M17 36c2-11 12-17 28-17-2 4-5 6-9 7 2 1 4 1 6 1-3 4-6 6-10 6 1 1 3 2 4 2-5 7-14 8-19 1z" fill="#fff"/>`,
+  h_wood: `<path d="M32 3l29 29-29 29L3 32z" fill="#2f8f3f"/><path d="M29 48V36h6v12z" fill="#fff"/><circle cx="32" cy="22" r="9" fill="#fff"/><circle cx="23" cy="30" r="8" fill="#fff"/><circle cx="41" cy="30" r="8" fill="#fff"/>`,
+  h_grass: `<path d="M32 3l29 29-29 29L3 32z" fill="#e8a51c"/><path d="M31 47C30 34 31 24 34 15c3 11 3 21 2 32zM27 47C25 38 21 31 15 27c1 9 4 16 8 20zM40 47c1-9 5-16 10-20 0 9-3 16-7 20z" fill="#fff"/>`,
+  h_water: `<path d="M32 3l29 29-29 29L3 32z" fill="#2a86cf"/><path d="M15 26q6-6 11 0t12 0 11 0M12 34q7-6 13 0t13 0 13 0M17 42q5-6 10 0t10 0 10 0" stroke="#fff" stroke-width="4" fill="none"/>`,
+  p_none: `<circle cx="32" cy="32" r="26" fill="#efe6d2"/><path d="M22 32h20" stroke-width="5"/>`,
+  p_white: `<circle cx="32" cy="32" r="26" fill="#ffffff"/><path d="M36 17L22 35h9l-3 13 14-18h-9z" fill="#6a5434"/>`,
+  p_brown: `<circle cx="32" cy="32" r="26" fill="#8a5630"/><path d="M36 17L22 35h9l-3 13 14-18h-9z" fill="#fff"/>`,
+  p_pink: `<circle cx="32" cy="32" r="26" fill="#ef7fb0"/><path d="M36 17L22 35h9l-3 13 14-18h-9z" fill="#fff"/>`,
+  p_teal: `<circle cx="32" cy="32" r="26" fill="#36b3a4"/><path d="M36 17L22 35h9l-3 13 14-18h-9z" fill="#fff"/>`,
+  p_yellow: `<circle cx="32" cy="32" r="26" fill="#f3c433"/><path d="M36 17L22 35h9l-3 13 14-18h-9z" fill="#6a5434"/>`,
+  die: `<path d="M32 6l22 11v27L32 58 10 44V17z" fill="#f3e8cf"/><path d="M10 17l22 12 22-12M32 29v29" fill="none"/><circle cx="32" cy="17" r="4" fill="#c33f6b"/><path d="M15 33q5-3 11 5-7 3-11-5z" fill="#3f8fc4"/><path d="M39 45q3-9 9-10 0 8-9 10z" fill="#d9952f"/>`,
+  card1: `<rect x="14" y="5" width="36" height="54" rx="6" fill="#f7efdc"/><rect x="20" y="11" width="24" height="42" rx="3" fill="#3fa7a0"/><path d="M26 17q12 7 6 15t6 15M38 17q-12 7-6 15t-6 15" stroke="#e6fbf7" stroke-width="3.5" fill="none"/>`,
   otter: `<circle cx="17" cy="18" r="6" fill="#9a6643"/><circle cx="47" cy="18" r="6" fill="#9a6643"/><path d="M12 32c0-13 8-20 20-20s20 7 20 20-8 22-20 22-20-9-20-22z" fill="#b57b52"/><ellipse cx="32" cy="40" rx="12" ry="9" fill="#f3d9b8"/><circle cx="24" cy="28" r="2.800" fill="${INK}"/><circle cx="40" cy="28" r="2.800" fill="${INK}"/><path d="M28 35h8l-4 4z" fill="${INK}"/><path d="M27 44q5 4 10 0" fill="none"/>`,
 };
 
@@ -97,6 +112,28 @@ ${dew(198, 168, 10)}${dew(176, 178, 6)}${dew(222, 178, 7)}${dew(62, 110, 4)}${de
 <path d="M162 142h76v28c0 14-12 22-26 22h-24c-14 0-26-8-26-22z" fill="#4b5966"/><path d="M154 138h92v9h-92z" fill="#38434e"/><ellipse cx="200" cy="138" rx="38" ry="6" fill="#ff9a4a"/>
 <path d="M180 126q-9-12 0-22M200 124q-9-12 0-24M220 126q-9-12 0-22" stroke="#fff" stroke-width="5" fill="none" opacity=".75"/>
 <path d="M0 26q100 30 200 6t200-8" stroke="#2a1c40" stroke-width="2" fill="none"/><g fill="#ffd166"><circle cx="40" cy="38" r="6"/><circle cx="92" cy="45" r="6"/><circle cx="146" cy="43" r="6"/><circle cx="200" cy="34" r="6"/><circle cx="254" cy="26" r="6"/><circle cx="308" cy="24" r="6"/><circle cx="362" cy="25" r="6"/></g>`,
+  birds: `<defs><linearGradient id="g-sky-birds" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a98be0"/><stop offset=".45" stop-color="#8fc3ea"/><stop offset="1" stop-color="#ffe0c2"/></linearGradient></defs>
+<path fill="url(#g-sky-birds)" d="M0 0h400v220H0z"/><g fill="#fff" opacity=".45"><ellipse cx="70" cy="52" rx="60" ry="14"/><ellipse cx="318" cy="84" rx="70" ry="13"/><ellipse cx="180" cy="26" rx="50" ry="9"/></g>
+<path d="M0 132l54-40 52 34 60-52 66 56 54-30 60 36 54-24v108H0z" fill="#7fa8b8" opacity=".8"/>
+<path d="M0 150q60-22 132-8t130 2 138-10v86H0z" fill="#3f7d4f"/><g fill="#2c6140"><path d="M10 156l15-48 15 48zM36 160l18-60 18 60zM68 158l13-42 13 42zM98 158l10-32 10 32z"/></g>
+<path d="M120 172q90-26 280-14v62H90z" fill="#d9a93a"/><path d="M150 176l4-16 4 16zM190 174l4-18 4 18zM236 172l4-16 4 16zM290 172l4-18 4 18zM340 172l4-16 4 16z" fill="#f2cf6a"/>
+<path d="M0 196q110-20 210-4t190-6v34H0z" fill="#2f86b5"/><path d="M30 204q20-6 40 0M150 206q20-6 40 0M280 202q20-6 40 0" stroke="#bfe8f5" stroke-width="3" fill="none"/>
+<g><path d="M204 84c-26-26-64-34-104-24 14 2 22 6 28 12-12-2-22-1-32 3 14 1 24 5 32 11 22 14 48 14 76 8z" fill="#8a4b2a"/><path d="M212 84c22-32 56-46 98-42-13 4-20 9-25 16 12-3 21-3 31 0-13 2-23 8-30 15-19 17-44 22-72 19z" fill="#a35c33"/><path d="M190 82c10-8 26-8 38 0 12 3 20 8 28 18-14 2-26 2-36-1-14 4-26 0-30-17z" fill="#c67a45"/><path d="M190 82c-8-1-14 3-20 10 7 0 13 1 18 5 6-3 8-9 2-15z" fill="#fff"/><path d="M170 92l-9 5 11 1z" fill="#f2b233"/><circle cx="180" cy="89" r="2.4" fill="#1b1410"/></g>`,
+  birds_las: `<defs><linearGradient id="g-sky-las" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe6d2"/><stop offset="1" stop-color="#6fa58a"/></linearGradient></defs>
+<path fill="url(#g-sky-las)" d="M0 0h400v220H0z"/><path d="M0 60l40-26 34 20 30-34 44 30 40-26 48 30 40-30 44 28 40-18 40 24v162H0z" fill="#8fb8a4"/>
+<g fill="#4c8a6c"><path d="M-10 190l34-130 34 130zM60 190l28-110 28 110zM128 190l32-124 32 124zM208 190l26-104 26 104zM262 190l34-132 34 132zM336 190l30-116 30 116z"/></g>
+<g fill="#2b6448"><path d="M24 220l34-120 34 120zM104 220l28-96 28 96zM176 220l36-126 36 126zM246 220l26-92 26 92zM304 220l36-124 36 124zM-26 220l28-100 28 100zM372 220l28-104 28 104z"/></g>
+<path d="M0 200q100-18 200-4t200-6v40H0z" fill="#1d4a36"/><g><path d="M300 34h34v30h-34z" fill="#a8713c"/><path d="M292 36l25-20 25 20z" fill="#c4502e"/><circle cx="317" cy="48" r="7" fill="#3b2416"/><path d="M296 64h42v5h-42z" fill="#7a4d28"/><path d="M317 69v22" stroke="#7a4d28" stroke-width="5"/></g>`,
+  birds_laka: `<defs><linearGradient id="g-sky-laka" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8cc7ec"/><stop offset="1" stop-color="#fdf0c8"/></linearGradient></defs>
+<path fill="url(#g-sky-laka)" d="M0 0h400v220H0z"/><circle cx="318" cy="54" r="26" fill="#fff6d6"/><g fill="#fff" opacity=".75"><ellipse cx="90" cy="50" rx="50" ry="12"/><ellipse cx="124" cy="42" rx="30" ry="10"/><ellipse cx="230" cy="76" rx="40" ry="9"/></g>
+<path d="M0 132q80-40 180-14t220-20v122H0z" fill="#a9c065"/><path d="M0 160q110-34 220-8t180-12v80H0z" fill="#dcb145"/><path d="M0 190q90-20 200-6t200-8v44H0z" fill="#b98722"/>
+<g stroke="#8a6414" stroke-width="3" fill="none" stroke-linecap="round"><path d="M30 196q0-22-6-34M40 198q2-20 10-32M110 192q0-22-6-34M120 194q2-20 10-32M196 196q0-22-6-34M206 198q2-20 10-32M286 192q0-22-6-34M296 194q2-20 10-32M364 194q0-22-6-34M374 196q2-20 10-32"/></g>
+<g fill="#e4574f"><circle cx="70" cy="176" r="5"/><circle cx="160" cy="170" r="5"/><circle cx="250" cy="178" r="5"/><circle cx="332" cy="170" r="5"/></g><g fill="#fff"><circle cx="86" cy="186" r="4"/><circle cx="232" cy="164" r="4"/><circle cx="350" cy="184" r="4"/></g>`,
+  birds_woda: `<defs><linearGradient id="g-sky-woda" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb4e6"/><stop offset="1" stop-color="#e9f3f2"/></linearGradient></defs>
+<path fill="url(#g-sky-woda)" d="M0 0h400v220H0z"/><path d="M0 104l60-30 50 20 70-40 60 36 60-26 100 38v118H0z" fill="#8fb1c4"/><path d="M0 122q100-12 200-4t200-6v108H0z" fill="#3f93c4"/>
+<g stroke="#cfeaf6" stroke-width="3" fill="none" stroke-linecap="round"><path d="M40 146q14-6 28 0t28 0M180 138q14-6 28 0t28 0M296 152q14-6 28 0t28 0M110 172q14-6 28 0t28 0M240 180q14-6 28 0t28 0"/></g>
+<path d="M0 204q90-20 170-2t230-10v28H0z" fill="#2b6a57"/>
+<g stroke="#3c6b34" stroke-width="4" fill="none" stroke-linecap="round"><path d="M34 214V132M48 214V146M22 214V152M350 214V128M366 214V144M336 214V150M380 214V156"/></g><g fill="#7a4a24"><rect x="29" y="120" width="10" height="28" rx="5"/><rect x="43" y="134" width="10" height="26" rx="5"/><rect x="345" y="116" width="10" height="28" rx="5"/><rect x="361" y="132" width="10" height="26" rx="5"/></g>`,
   siege: `<defs><linearGradient id="g-sky-siege" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b1a3a"/><stop offset=".45" stop-color="#b5432e"/><stop offset="1" stop-color="#ffb555"/></linearGradient></defs>
 <path fill="url(#g-sky-siege)" d="M0 0h400v220H0z"/><circle cx="305" cy="112" r="34" fill="#ffe2a0"/>
 <path d="M0 150l58-62 38 36 52-70 60 74 44-40 52 52 46-34 50 44v70H0z" fill="#8c3b3a"/><path d="M148 54l-19 26 14-4 8 10 9-9 13 5z" fill="#ffd9b0"/>
@@ -118,10 +155,12 @@ ${dew(198, 168, 10)}${dew(176, 178, 6)}${dew(222, 178, 7)}${dew(62, 110, 4)}${de
 ${pennants(4, ["#ff6b57", "#ffd166", "#2f6fd0", "#4caf6d"])}`,
 };
 
-export function scene(theme: keyof typeof SCENES): HTMLElement {
+export function scene(theme: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "g-scene";
   el.setAttribute("aria-hidden", "true");
-  el.innerHTML = `<svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice">${SCENES[theme]}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice">${(SCENES as Record<string, string>)[theme] ?? ""}</svg>`;
   return el;
 }
+
+export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);
