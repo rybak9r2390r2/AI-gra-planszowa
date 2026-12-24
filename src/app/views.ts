@@ -8,6 +8,7 @@ import { fmtPoints, playersLabel, summarize } from "./format.ts";
 import * as M from "./match.ts";
 import { resumeHref } from "./flowController.ts";
 import { GUIDES } from "../games/guides.ts";
+import { guideTile } from "./guideView.ts";
 
 const MANUAL_STEP: Pick<Row, "id" | "label" | "hint"> = {
   id: MANUAL_ROW_ID,
@@ -57,10 +58,8 @@ export function homeView(app: App): HTMLElement {
     h(
       "section",
       null,
-      h("h2", null, "Przewodnik: co teraz zrobić"),
-      GUIDES.map((g) =>
-        h("a", { class: "card link", href: `#/guide/${g.id}`, "data-guide": g.id }, h("b", null, `🧭 ${g.title}`), h("div", { class: "muted small" }, `${g.subtitle} · ${playersLabel(g.players.min, g.players.max)}`)),
-      ),
+      h("h2", null, "Zagraj z przewodnikiem"),
+      h("div", { class: "g-tiles" }, GUIDES.map(guideTile)),
     ),
     h(
       "section",

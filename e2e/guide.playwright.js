@@ -1,5 +1,5 @@
-// E2E Przewodnika (#/guide/runedar): przygotowanie, pełna tura, cofanie, wznowienie po przeładowaniu,
-// koniec gry, tryb solo oraz brak przewijania w bok na wąskich telefonach.
+// E2E Przewodnika: Twierdza i Zamki, od rozłożenia gry do wyniku, z cofaniem, wznowieniem po przeładowaniu,
+// zasadami w okienku oraz sprawdzeniem małych ekranów.
 async (page) => {
   const root = '/projects/sandbox/AI-gra-planszowa/dist';
   const browser = page.context().browser();
@@ -13,67 +13,101 @@ async (page) => {
     catch { await route.fulfill({ status: 404, body: 'nf' }); }
   });
   const p = await ctx.newPage();
+  p.setDefaultTimeout(5000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const shot = (n) => p.screenshot({ path: `/projects/sandbox/.kiro/artifacts/screenshots/${n}.png` });
   const step = () => p.getAttribute('[data-testid=guide-step]', 'data-step');
   const check = (name, ok) => log.push(`${ok ? 'ok' : 'BŁĄD'}: ${name}`);
+  // Każdy krok: brak przewijania w bok i cały pasek przycisków na ekranie, a karta nie znika pod nim.
+  const layout = async (id) => {
+    for (const [width, height] of [[320, 568], [360, 640], [390, 844]]) {
+      await p.setViewportSize({ width, height });
+      const r = await p.evaluate(() => {
+        const dock = document.querySelector('.g-dock').getBoundingClientRect();
+        const card = document.querySelector('.g-card h2').getBoundingClientRect();
+        return { wide: document.documentElement.scrollWidth > innerWidth, dock: dock.bottom <= innerHeight + 1 && dock.height < innerHeight * 0.55, title: card.bottom <= dock.top };
+      });
+      if (r.wide || !r.dock || !r.title) check(`układ ${width}x${height}, krok ${id}: ${JSON.stringify(r)}`, false);
+    }
+  };
   const go = async (...ids) => {
     for (const id of ids) {
       await p.click(`[data-go=${id}]`);
-      if (id !== 'next') await p.waitForSelector(`[data-step=${id}]`);
-      for (const width of [320, 390]) {
-        await p.setViewportSize({ width, height: 844 });
-        if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) check(`szerokość ${width}, krok ${id}`, false);
-      }
-      const last = await p.locator('.guide-options .btn').last().boundingBox();
-      const bar = await p.locator('.sticky-actions').boundingBox();
-      if (last.y + last.height > bar.y + 10) check(`przyciski kroku ${id} widoczne bez przewijania`, false);
+      if (id !== 'next' && id !== 'machines' && id !== 'win') await p.waitForSelector(`[data-step=${id}]`);
+      await layout(id);
     }
   };
+  const who = () => p.textContent('[data-testid=guide-player] b');
+  const settle = () => p.waitForTimeout(300);
   try {
     await p.goto('http://localhost:8765/');
+    await p.waitForSelector('[data-guide=runedar]');
+    await shot('40-strona-glowna');
     await p.click('[data-guide=runedar]');
     await p.fill('[aria-label="Imię gracza 1"]', 'Ania');
     await p.fill('[aria-label="Imię gracza 2"]', 'Bartek');
-    await shot('40-przewodnik-start');
+    await settle(); await shot('41-twierdza-start');
     await p.click('[data-testid=guide-start]');
     await p.waitForSelector('[data-step=s_fort]');
-    await shot('41-przewodnik-przygotowanie');
+    await settle(); await shot('42-twierdza-przygotowanie');
     await go('s_goblins', 's_siege', 's_reserve', 's_upgrades', 's_players', 'machines');
-    await shot('42-przewodnik-tura');
-    check('zaczyna Ania', (await p.textContent('[data-testid=guide-player]')) === 'Tura: Ania');
-    await go('catapult', 'machines', 'orcs', 'siege', 'siege_orcs', 'arrow', 'march');
-    await shot('43-przewodnik-orki');
+    check('zaczyna Ania, od razu orki', (await who()) === 'Ania' && (await step()) === 'orcs');
+    await settle(); await shot('43-twierdza-orki');
+    await go('siege');
+    await settle(); await shot('44-twierdza-karta');
+    await p.click('[data-go=siege_tower]');
+    await p.waitForSelector('[data-step=place_tower]');
+    check('wieża staje przed Anią', (await step()) === 'place_tower');
+    await go('march');
+    await settle(); // zapis w IndexedDB jest asynchroniczny
     await p.reload();
     await p.waitForSelector('[data-testid=guide-step]');
     check('po przeładowaniu ten sam krok', (await step()) === 'march');
-    await go('orcs_again', 'dwarves');
-    await p.click('summary:has-text("Atak wręcz")');
-    await shot('44-przewodnik-krasnoludy');
-    await go('tunnel', 'dwarves', 'refill', 'upgrades', 'draw');
+    await go('orcs', 'dwarves');
+    await settle(); await shot('45-twierdza-krasnoludy');
+    await p.click('[data-topic="Atak wręcz"]');
+    await p.waitForSelector('[data-testid=guide-sheet]');
+    await settle(); await shot('46-twierdza-zasada');
+    await p.click('[data-testid=guide-sheet-close]');
+    await go('refill', 'draw');
     check('przycisk nazywa następną osobę', (await p.textContent('[data-go=next]')).includes('Bartek'));
     await go('next');
-    check('teraz Bartek', (await p.textContent('[data-testid=guide-player]')) === 'Tura: Bartek');
+    check('teraz Bartek', (await who()) === 'Bartek');
     await p.click('[data-testid=guide-back]');
-    check('cofnij wraca do Ani', (await step()) === 'draw' && (await p.textContent('[data-testid=guide-player]')) === 'Tura: Ania');
-    await p.click('[data-testid=guide-end]');
-    await shot('45-przewodnik-koniec');
-    await p.click('[data-testid=guide-back]');
-    check('gramy dalej', (await step()) === 'draw');
+    check('cofnij wraca do Ani', (await step()) === 'draw' && (await who()) === 'Ania');
+    await go('next', 'dwarves', 'refill', 'draw', 'next');
+    check('u Ani pyta o wieżę', (await who()) === 'Ania' && (await step()) === 'tower_ask');
     await p.click('[data-testid=guide-end]');
     await p.click('[data-testid=guide-win]');
     for (let i = 0; i < 3; i++) await p.click('[aria-label="Więcej"]');
     check('ocalone złoto 3', (await p.textContent('[data-testid=guide-count]')) === '3');
-    await shot('46-przewodnik-wynik');
+    await settle(); await shot('47-twierdza-wynik');
+
+    await p.goto('http://localhost:8765/#/guide/sandcastles');
+    await p.fill('[aria-label="Imię gracza 1"]', 'Ania');
+    await p.fill('[aria-label="Imię gracza 2"]', 'Bartek');
+    await settle(); await shot('48-zamki-start');
+    await p.click('[data-testid=guide-start]');
+    await go('k_village', 'k_crest', 'k_deco');
+    await p.click('[data-go=k_skills]');
+    await p.waitForSelector('[data-step=roll]');
+    await settle(); await shot('49-zamki-rzut');
+    await go('choose');
+    await settle(); await shot('50-zamki-wybor');
+    await go('lift', 'animal', 'animal_in', 'deco', 'store', 'next', 'cart', 'shop');
+    await settle(); await shot('51-zamki-sklep');
+    await p.click('[data-testid=guide-end]');
+    await p.click('[data-testid=guide-last]');
+    check('napis o ostatniej rundzie', await p.isVisible('.g-banner'));
+    await go('next', 'beetle', 'next', 'beetle', 'next');
+    await p.click('[data-winner="1"]');
+    await settle(); await shot('52-zamki-kto-wygral');
+    await p.click('[data-testid=guide-announce]');
+    check('wygrywa Bartek', (await p.textContent('.g-names')) === 'Bartek');
+    await settle(); await shot('53-zamki-wynik');
     await p.click('[data-testid=guide-new]');
-    await p.click('[aria-label="Usuń gracza 2"]');
-    await p.click('[data-testid=guide-skip-setup]');
-    await go('raise', 'orcs');
-    check('solo: licznik tur', (await p.textContent('[data-testid=guide-player]')) === 'Tura 1');
-    await p.click('a[aria-label="Wstecz"]');
-    await p.waitForSelector('[data-guide=runedar]');
-    await shot('47-strona-glowna');
+    await p.waitForSelector('[data-testid=guide-start]');
   } catch (e) { errors.push('SCENARIUSZ: ' + e.message.split('\n')[0]); }
   await ctx.close();
   return { log, errors };

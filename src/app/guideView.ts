@@ -1,10 +1,10 @@
-// Ekran Przewodnika (#/guide/<gra>): jeden krok naraz, duże litery, przyciski z odpowiedziami.
-import type { GuideSpec } from "../games/guides.ts";
-import { advance, back, currentPlayer, currentStep, nextPlayer, setCount, setEnd } from "./guide.ts";
+// Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
+import type { GuideSpec, GuideStep } from "../games/guideTypes.ts";
+import * as G from "./guide.ts";
 import type { GuideState } from "./guide.ts";
+import { icon, scene } from "./guideArt.ts";
 import { h } from "./dom.ts";
 import type { App } from "./main.ts";
-import { header } from "./views.ts";
 
 export function guideView(app: App): HTMLElement {
   const { spec, state } = app.ui.guide!;
@@ -12,132 +12,234 @@ export function guideView(app: App): HTMLElement {
   return state.end ? endView(app, spec, state) : stepView(app, spec, state);
 }
 
+/** Kafelek gry na stronie głównej. */
+export function guideTile(spec: GuideSpec): HTMLElement {
+  const { min, max } = spec.players;
+  return h(
+    "a",
+    { class: `g-tile g-${spec.theme}`, href: `#/guide/${spec.id}`, "data-guide": spec.id },
+    scene(spec.theme),
+    h("div", { class: "g-tile-text" }, h("b", null, spec.title), h("span", null, `${spec.subtitle} · ${min}–${max} graczy`)),
+  );
+}
+
+function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[], dock: (Node | null)[]): HTMLElement {
+  return h(
+    "main",
+    { class: `guide g-${spec.theme}` },
+    scene(spec.theme),
+    h(
+      "header",
+      { class: "g-top" },
+      h("a", { class: "g-round", href: "#/", "aria-label": "Wstecz" }, "←"),
+      top,
+      app.ui.updateReady ? h("button", { type: "button", class: "g-chip", onclick: () => app.applyUpdate() }, "Aktualizuj") : null,
+    ),
+    h("div", { class: "g-body" }, body),
+    h("div", { class: "g-dock" }, dock),
+  );
+}
+
+const btn = (label: string, run: () => void, attrs: Record<string, unknown> = {}, ic?: string): HTMLElement =>
+  h("button", { type: "button", onclick: run, ...attrs, class: `g-btn ${attrs.class ?? ""}` }, ic ? icon(ic) : null, h("span", null, label));
+
+const avatar = (name: string, i: number): HTMLElement => h("span", { class: `g-avatar p${i}`, "aria-hidden": "true" }, name.trim().charAt(0).toUpperCase());
+
 // ---------- początek ----------
 
 function startView(app: App, spec: GuideSpec): HTMLElement {
   const g = app.ui.guide!;
   const rerender = () => app.render();
-  return h(
-    "main",
-    { class: "page" },
-    header(app, spec.title, "#/"),
-    h("p", { class: "muted" }, "Przewodnik mówi, co teraz zrobić. Karty i figurki zostają na stole."),
-    h("h2", null, "Gracze"),
-    h("p", { class: "muted small" }, spec.firstPlayerHint),
-    g.names.map((name, i) =>
+  return shell(
+    app,
+    spec,
+    null,
+    [
+      h("div", { class: "g-hero" }, h("h1", null, spec.title), h("p", null, spec.subtitle)),
       h(
-        "div",
-        { class: "player-input" },
-        h("input", { type: "text", value: name, placeholder: `Gracz ${i + 1}`, maxlength: "24", "aria-label": `Imię gracza ${i + 1}`, oninput: (e: Event) => { g.names[i] = (e.target as HTMLInputElement).value; } }),
-        g.names.length > spec.players.min
-          ? h("button", { type: "button", class: "btn ghost", "aria-label": `Usuń gracza ${i + 1}`, onclick: () => { g.names.splice(i, 1); rerender(); } }, "✕")
-          : null,
+        "section",
+        { class: "g-card left" },
+        h("h2", null, "Kto gra?"),
+        h("p", { class: "g-note" }, spec.firstPlayerHint),
+        g.names.map((name, i) =>
+          h(
+            "div",
+            { class: "g-player" },
+            avatar(name || String(i + 1), i),
+            h("input", { type: "text", value: name, placeholder: `Gracz ${i + 1}`, maxlength: "24", "aria-label": `Imię gracza ${i + 1}`, oninput: (e: Event) => { g.names[i] = (e.target as HTMLInputElement).value; } }),
+            g.names.length > spec.players.min ? h("button", { type: "button", class: "g-x", "aria-label": `Usuń gracza ${i + 1}`, onclick: () => { g.names.splice(i, 1); rerender(); } }, "✕") : null,
+          ),
+        ),
+        g.names.length < spec.players.max ? h("button", { type: "button", class: "g-link", "data-testid": "guide-add", onclick: () => { g.names.push(""); rerender(); } }, "+ Dodaj gracza") : null,
+        h("h2", null, spec.choice.label),
+        h(
+          "div",
+          { class: "g-choice", role: "radiogroup", "aria-label": spec.choice.label },
+          spec.choice.options.map((o) =>
+            h("button", { type: "button", role: "radio", "data-choice": o.value, "aria-checked": String(g.choice === o.value), onclick: () => { g.choice = o.value; rerender(); } }, h("b", null, o.label), h("span", null, o.hint)),
+          ),
+        ),
       ),
-    ),
-    g.names.length < spec.players.max
-      ? h("button", { type: "button", class: "btn", "data-testid": "guide-add", onclick: () => { g.names.push(""); rerender(); } }, "+ Dodaj gracza")
-      : null,
-    h("h2", null, spec.difficulty.label),
-    h(
-      "div",
-      { class: "radio-group", role: "radiogroup", "aria-label": spec.difficulty.label },
-      spec.difficulty.options.map((o) =>
-        h("button", { type: "button", class: `seg ${g.difficulty === o.value ? "on" : ""}`, role: "radio", "aria-checked": String(g.difficulty === o.value), onclick: () => { g.difficulty = o.value; rerender(); } }, o.label),
-      ),
-    ),
-    h(
-      "div",
-      { class: "sticky-actions" },
-      h("button", { type: "button", class: "btn", "data-testid": "guide-skip-setup", onclick: () => app.startGuide(true) }, "Gra już rozłożona"),
-      h("button", { type: "button", class: "btn accent wide", "data-testid": "guide-start", onclick: () => app.startGuide(false) }, "Rozkładamy grę"),
-    ),
+    ],
+    [btn("Rozkładamy grę", () => app.startGuide(false), { class: "main", "data-testid": "guide-start" }), h("div", { class: "g-tools" }, h("button", { type: "button", "data-testid": "guide-skip-setup", onclick: () => app.startGuide(true) }, "Gra już rozłożona, od razu gramy"))],
   );
 }
 
 // ---------- krok ----------
 
-function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
-  const step = currentStep(spec, s);
-  const setupIds = Object.keys(spec.steps).filter((id) => !spec.steps[id].stage);
-  const stage = spec.stages.findIndex((x) => x.id === step.stage);
+function stepCard(step: GuideStep, id: string): HTMLElement {
+  const lines = step.lines ?? [];
   return h(
-    "main",
-    { class: "page guide" },
-    header(app, spec.title, "#/"),
-    step.stage
-      ? [
-          h("div", { class: "guide-player", "data-testid": "guide-player" }, s.players.length > 1 ? `Tura: ${currentPlayer(s)}` : `Tura ${s.pos.turn + 1}`),
-          h("ol", { class: "guide-stages" }, spec.stages.map((x, i) => h("li", { class: i === stage ? "on" : i < stage ? "done" : "", ...(i === stage ? { "aria-current": "step" } : {}) }, x.label))),
-        ]
-      : h("div", { class: "guide-player" }, `Przygotowanie ${setupIds.indexOf(s.pos.step) + 1} z ${setupIds.length}`),
-    h(
-      "section",
-      { class: "guide-step", role: "status", "data-testid": "guide-step", "data-step": s.pos.step },
-      h("h2", null, step.title),
-      step.lines ? h("ol", null, step.lines.map((l) => h("li", null, l))) : null,
-      step.note ? h("p", { class: "muted" }, step.note) : null,
-      step.danger ? h("p", { class: "guide-danger" }, `⚠ ${step.danger}`) : null,
+    "section",
+    { class: "g-card", role: "status", "data-testid": "guide-step", "data-step": id },
+    icon(step.icon, "g-medal"),
+    h("h2", null, step.title),
+    lines.length === 1 ? h("p", { class: "g-line" }, lines[0]) : lines.length ? h("ol", null, lines.map((l) => h("li", null, l))) : null,
+    step.note ? h("p", { class: "g-note" }, step.note) : null,
+    step.danger ? h("p", { class: "g-danger" }, step.danger) : null,
+  );
+}
+
+function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
+  const g = app.ui.guide!;
+  const step = G.currentStep(spec, s);
+  const player = G.currentPlayer(spec, s);
+  const stage = spec.stages.findIndex((x) => x.id === step.stage);
+  const everyone = !!spec.rounds && s.pos.step === spec.rounds.start;
+  const setup = step.stage ? null : G.setupProgress(spec, s);
+  const status = step.stage ? G.statusFor(spec, s) : [];
+  const steps = setup ? setup.of : spec.stages.length;
+  const at = setup ? setup.at - 1 : stage;
+  const top = h(
+    "div",
+    { class: "g-who", "data-testid": "guide-player" },
+    step.stage && !everyone && s.players.length > 1 ? avatar(s.players[player], player) : null,
+    h("div", null, h("b", null, setup ? "Przygotowanie" : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : spec.stages[stage].label)),
+  );
+  const run = (o: (typeof step.options)[number]) => app.setGuide(G.advance(spec, s, o));
+  const pics = step.options.length > 2;
+  return h(
+    "div",
+    null,
+    shell(
+      app,
+      spec,
+      top,
+      [
+        h("div", { class: "g-dots", "aria-hidden": "true" }, Array.from({ length: steps }, (_, i) => h("i", { class: i === at ? "on" : i < at ? "done" : "" }))),
+        G.lastRound(s) ? h("p", { class: "g-banner" }, "Ostatnia runda!") : null,
+        stepCard(step, s.pos.step),
+        step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
+        status.length ? h("ul", { class: "g-status", "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
+      ],
+      [
+        h(
+          "div",
+          { class: `g-options ${pics ? "pics" : ""}` },
+          step.options.map((o, i) => btn(o.go === "next" ? G.nextLabel(spec, s, o) : o.label, () => run(o), { class: i === 0 && !pics ? "main" : "", "data-go": o.go }, o.icon)),
+        ),
+        h(
+          "div",
+          { class: "g-tools" },
+          h("button", { type: "button", "data-testid": "guide-back", disabled: !s.trail.length, onclick: () => app.setGuide(G.back(spec, s)) }, "↶ Cofnij"),
+          setup
+            ? h("button", { type: "button", "data-testid": "guide-skip", onclick: () => app.setGuide(G.advance(spec, s, { go: spec.rounds?.start ?? spec.turnStart })) }, "Pomiń")
+            : [
+                h("button", { type: "button", "data-testid": "guide-rules", onclick: () => app.guideSheet("") }, "Zasady"),
+                G.lastRound(s) ? null : h("button", { type: "button", "data-testid": "guide-end", onclick: () => app.setGuide(G.openEnd(s)) }, spec.end.kind === "race" ? spec.end.button : "Koniec gry?"),
+              ],
+        ),
+      ],
     ),
+    g.sheet === null ? null : rulesSheet(app, spec, s, g.sheet),
+  );
+}
+
+function rulesSheet(app: App, spec: GuideSpec, s: GuideState, open: string): HTMLElement {
+  const close = () => app.guideSheet(null);
+  const all = G.rulesFor(spec, s);
+  const shown = open ? all.filter((r) => r.title === open) : all;
+  return h(
+    "div",
+    { class: `g-backdrop g-${spec.theme}`, onclick: (e: Event) => { if (e.target === e.currentTarget) close(); }, onkeydown: (e: KeyboardEvent) => { if (e.key === "Escape") close(); } },
     h(
       "div",
-      { class: "guide-options" },
-      step.options.map((o, i) => h("button", { type: "button", class: `btn ${i === 0 ? "accent" : ""}`, "data-go": o.go, onclick: () => app.setGuide(advance(spec, s, o.go)) }, o.go === "next" && s.players.length > 1 ? `Koniec tury → ${nextPlayer(s)}` : o.label)),
-    ),
-    step.rules ? h("section", null, h("h2", null, "Jak działa…"), rules(spec)) : null,
-    step.stage && !step.rules ? h("details", { class: "guide-rule" }, h("summary", null, "Zasady w skrócie"), rules(spec)) : null,
-    h(
-      "div",
-      { class: "sticky-actions" },
-      h("button", { type: "button", class: "btn", "data-testid": "guide-back", disabled: !s.trail.length, onclick: () => app.setGuide(back(s)) }, "↶ Cofnij"),
-      step.stage
-        ? h("button", { type: "button", class: "btn wide", "data-testid": "guide-end", onclick: () => app.setGuide(setEnd(s, "open")) }, "Czy to koniec gry?")
-        : h("button", { type: "button", class: "btn wide", "data-testid": "guide-skip", onclick: () => app.setGuide(advance(spec, s, spec.turnStart)) }, "Pomiń przygotowanie"),
+      { class: "g-sheet", role: "dialog", "aria-modal": "true", "aria-label": open || "Zasady w skrócie", "data-testid": "guide-sheet" },
+      shown.map((r) => h("details", { open: !!open }, h("summary", null, icon(r.icon), r.title), h("ul", null, r.lines.map((l) => h("li", null, l))))),
+      btn("Zamknij", close, { class: "main", "data-testid": "guide-sheet-close" }),
     ),
   );
 }
 
-const rules = (spec: GuideSpec): HTMLElement[] =>
-  spec.rules.map((r) => h("details", { class: "guide-rule" }, h("summary", null, r.title), h("ul", null, r.lines.map((l) => h("li", null, l)))));
-
 // ---------- koniec gry ----------
 
 function endView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
+  const set = (next: GuideState) => () => app.setGuide(next);
+  const end = spec.end;
   const list = (items: string[]) => h("ul", null, items.map((l) => h("li", null, l)));
-  const backButton = h("button", { type: "button", class: "btn", "data-testid": "guide-back", onclick: () => app.setGuide(back(s)) }, s.end === "open" ? "↶ Gramy dalej" : "↶ Cofnij");
-  if (s.end === "open") {
-    return h(
-      "main",
-      { class: "page guide" },
-      header(app, spec.title, "#/"),
-      h("section", { class: "guide-step" }, h("h2", null, "Wygrana: oba warunki naraz"), list(spec.end.win)),
-      h("div", { class: "guide-options" }, h("button", { type: "button", class: "btn accent", "data-testid": "guide-win", onclick: () => app.setGuide(setEnd(s, "win")) }, "Wygraliśmy!")),
-      h("section", { class: "guide-step" }, h("h2", null, "Przegrana: wystarczy jeden"), list(spec.end.lose)),
-      h("div", { class: "guide-options" }, h("button", { type: "button", class: "btn", "data-testid": "guide-lose", onclick: () => app.setGuide(setEnd(s, "lose")) }, "Przegraliśmy")),
-      h("div", { class: "sticky-actions" }, backButton),
+  const tools = (label: string) => h("div", { class: "g-tools" }, h("button", { type: "button", "data-testid": "guide-back", onclick: set(G.back(spec, s)) }, label));
+  if (s.end === "open" && end.kind === "coop") {
+    return shell(
+      app,
+      spec,
+      null,
+      [
+        h("section", { class: "g-card" }, icon("crown", "g-medal"), h("h2", null, "Wygrana: oba warunki"), list(end.win)),
+        h("section", { class: "g-card plain" }, h("h2", null, "Przegrana: wystarczy jeden"), list(end.lose)),
+      ],
+      [h("div", { class: "g-options" }, btn("Wygraliśmy!", set(G.setEnd(s, "win")), { class: "main", "data-testid": "guide-win" }), btn("Przegraliśmy", set(G.setEnd(s, "lose")), { "data-testid": "guide-lose" })), tools("↶ Gramy dalej")],
+    );
+  }
+  if (s.end === "open" && end.kind === "race") {
+    if (!G.lastRound(s)) {
+      return shell(app, spec, null, [h("section", { class: "g-card" }, icon("flag", "g-medal"), h("h2", null, end.question), h("p", { class: "g-line" }, end.lines[0]))], [
+        h("div", { class: "g-options" }, btn("Tak, dogrywamy rundę", set(G.playLastRound(s)), { class: "main", "data-testid": "guide-last" })),
+        tools("↶ Jeszcze nie"),
+      ]);
+    }
+    return shell(
+      app,
+      spec,
+      null,
+      [
+        h(
+          "section",
+          { class: "g-card" },
+          icon("crown", "g-medal"),
+          h("h2", null, end.pick),
+          h("div", { class: "g-pick" }, s.players.map((p, i) => h("button", { type: "button", "aria-pressed": String(s.winners.includes(i)), "data-winner": i, onclick: set(G.toggleWinner(s, i)) }, avatar(p, i), p))),
+          h("p", { class: "g-note" }, end.tie),
+        ),
+      ],
+      [btn("Ogłoś wynik!", set({ ...s, end: "win" }), { class: "main", "data-testid": "guide-announce", disabled: !s.winners.length }), tools("↶ Cofnij")],
     );
   }
   const won = s.end === "win";
-  const count = won ? spec.end.winCount : spec.end.loseCount;
-  const change = (d: number) => app.setGuide(setCount(spec, s, s.count + d));
-  return h(
-    "main",
-    { class: "page guide" },
-    header(app, spec.title, "#/"),
-    h(
-      "section",
-      { class: "guide-step center", role: "status", "data-testid": "guide-result" },
-      h("h2", null, won ? "🏆 Zwycięstwo!" : "Klęska"),
-      h("p", null, s.players.join(", ")),
-      h("p", { class: "muted" }, count.label),
+  const reason = won ? null : G.lostReason(spec, s);
+  const names = end.kind === "race" ? s.players.filter((_, i) => s.winners.includes(i)) : s.players;
+  const count = end.kind === "coop" ? (won ? end.winCount : end.loseCount) : null;
+  const change = (d: number) => () => app.setGuide(G.setCount(spec, s, s.count + d));
+  return shell(
+    app,
+    spec,
+    null,
+    [
       h(
-        "div",
-        { class: "guide-count" },
-        h("button", { type: "button", class: "btn", "aria-label": "Mniej", onclick: () => change(-1) }, "−"),
-        h("b", { "data-testid": "guide-count" }, s.count),
-        h("button", { type: "button", class: "btn", "aria-label": "Więcej", onclick: () => change(1) }, "+"),
+        "section",
+        { class: "g-card", role: "status", "data-testid": "guide-result" },
+        icon(won ? "crown" : "orc", "g-medal"),
+        h("h2", null, won ? "Zwycięstwo!" : "Klęska"),
+        reason ? h("p", { class: "g-line" }, reason) : null,
+        h("p", { class: "g-names" }, names.join(", ")),
+        count
+          ? [
+              h("p", { class: "g-line" }, count.label),
+              h("div", { class: "g-count" }, h("button", { type: "button", "aria-label": "Mniej", onclick: change(-1) }, "−"), h("b", { "data-testid": "guide-count" }, s.count), h("button", { type: "button", "aria-label": "Więcej", onclick: change(1) }, "+")),
+            ]
+          : null,
+        end.kind === "coop" ? h("p", { class: "g-note" }, end.note) : null,
       ),
-      h("p", { class: "muted" }, "Zapiszcie wynik w kronice z pudełka. Aplikacja nie dodaje go do historii."),
-    ),
-    h("div", { class: "sticky-actions" }, backButton, h("button", { type: "button", class: "btn accent wide", "data-testid": "guide-new", onclick: () => app.newGuide() }, "Nowa gra")),
+    ],
+    [btn("Nowa gra", () => app.newGuide(), { class: "main", "data-testid": "guide-new" }), tools("↶ Cofnij")],
   );
 }

@@ -22,7 +22,8 @@ Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 
 Przewodnik (co teraz zrobić, bez liczenia punktów):
 
-- [x] **Twierdza: Oblężenie Runedar**: ekran `#/guide/runedar`, przygotowanie, tura krok po kroku, zasady w skrócie, wariant solo
+- [x] **Twierdza: Oblężenie Runedar**: ekran `#/guide/runedar`, przygotowanie, tura krok po kroku, liczniki przegranej, zasady w skrócie, wariant solo
+- [x] **Moje Pierwsze Zamki Burgundii**: ekran `#/guide/sandcastles`, trzy warianty, rundy z dwiema kostkami
 
 Czytanie kart telefonem (naklejki NFC):
 
@@ -34,7 +35,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 298 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 304 testy (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -59,7 +60,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
 | UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
 | Asystent (UI) | `src/app/flowController.ts`, `flowView.ts`, `flowVoice.ts`, `dialog.ts` | Model ekranu bez DOM (testy w Node), widok `#/assist/<partia>`, okna `<dialog>` zamiast `confirm()`. |
-| Przewodnik | `src/games/guides.ts`, `src/app/guide.ts`, `guideView.ts` | Kroki gry jako dane, logika tur bez DOM (testy w Node), ekran `#/guide/<gra>`. |
+| Przewodnik | `src/games/guide*.ts`, `src/app/guide.ts`, `guideView.ts`, `guideArt.ts` | Kroki gry jako dane, logika tur bez DOM (testy w Node), ekran `#/guide/<gra>`. |
 | Naklejki NFC | `src/app/nfc.ts`, `nfcView.ts` | Nakładka na Web NFC i dziennik odczytów bez DOM (testy w Node), ekran testu `#/nfc`. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
@@ -134,9 +135,9 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 
 ## Przewodnik
 
-Prosty tryb: na ekranie jest jeden krok albo pytanie, a odpowiedź prowadzi do następnego. Nie śledzi kart ani figurek. Partia zapisuje się po każdym kroku (rekord `guide:<gra>` w `settings`), ale nie trafia do historii ani do kopii zapasowej.
+Prosty tryb: na ekranie jest jeden krok albo pytanie, a odpowiedź prowadzi do następnego. Z odpowiedzi aplikacja pamięta to, co skraca dalszą grę (np. przed kim stoi wieża, ile kart oblężenia zostało), i pomija zbędne pytania. Nie zna kart na ręce ani figurek na planszy. Partia zapisuje się po każdym kroku (rekord `guide:<gra>` w `settings`), ale nie trafia do historii ani do kopii zapasowej.
 
-Nowa gra to nowy obiekt `GuideSpec` w `src/games/guides.ts`: kroki, przyciski z przejściami, zmiany dla gry solo, zasady w skrócie i warunki końca. `tests/guide.test.ts` sprawdza dla każdej gry, czy nie ma ślepych zaułków i nieużywanych kroków.
+Nowa gra to plik `src/games/guide<Gra>.ts` z obiektem `GuideSpec` (typy w `guideTypes.ts`) i wpis w `guides.ts`. Krok jest funkcją kontekstu (liczba graczy, wariant, pamięć gry) i zwraca treść z przyciskami albo id kroku, do którego przeskoczyć. Rysunki i sceny są w `src/app/guideArt.ts`. `tests/guide.test.ts` rozgrywa losowe partie każdej gry i sprawdza, czy da się dojść do każdego kroku i cofnąć każdy ruch.
 
 ## Test naklejek NFC
 

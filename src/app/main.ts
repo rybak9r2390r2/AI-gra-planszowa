@@ -33,8 +33,8 @@ import { emptyLog, logFailure, logRead, scanNfc } from "./nfc.ts";
 import type { NfcLog, NfcProblem } from "./nfc.ts";
 import { nfcView } from "./nfcView.ts";
 import { findGuide } from "../games/guides.ts";
-import type { GuideSpec } from "../games/guides.ts";
-import { advance, restoreGuide, startGuide } from "./guide.ts";
+import type { GuideSpec } from "../games/guideTypes.ts";
+import { restoreGuide, startGuide } from "./guide.ts";
 import type { GuideState } from "./guide.ts";
 import { guideView } from "./guideView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
@@ -126,12 +126,14 @@ interface Ui {
   guide: GuideUi | null;
 }
 
-/** Przewodnik: state = null oznacza ekran wyboru graczy i trudności. */
+/** Przewodnik: state = null oznacza ekran wyboru graczy i wariantu. */
 interface GuideUi {
   spec: GuideSpec;
   state: GuideState | null;
   names: string[];
-  difficulty: number;
+  choice: number;
+  /** Otwarta zasada; "" = wszystkie, null = zamknięte. */
+  sheet: string | null;
 }
 
 /** Ekran testu naklejek. Dziennik żyje do zamknięcia aplikacji (to próba, nie dane gry). */
@@ -308,7 +310,7 @@ export class App {
         }
         await this.saving;
         const state = restoreGuide(spec, await this.db.getGuide(spec.id));
-        this.ui.guide = { spec, state, names: state?.players ?? ["", ""], difficulty: state?.difficulty ?? spec.difficulty.initial };
+        this.ui.guide = { spec, state, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null };
       } else if (route.name !== "nfc") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -1305,14 +1307,19 @@ export class App {
 
   startGuide(skipSetup: boolean): void {
     const g = this.ui.guide!;
-    const state = startGuide(g.spec, g.names, g.difficulty);
-    this.setGuide(skipSetup ? { ...advance(g.spec, state, g.spec.turnStart), trail: [] } : state);
+    this.setGuide(startGuide(g.spec, g.names, g.choice, skipSetup));
+  }
+
+  guideSheet(topic: string | null): void {
+    this.ui.guide!.sheet = topic;
+    this.render();
   }
 
   /** Każdy krok zapisuje się od razu: telefon może zgasnąć albo zamknąć kartę w trakcie gry. */
   setGuide(state: GuideState | null): void {
     const g = this.ui.guide!;
     g.state = state;
+    g.sheet = null;
     this.saving = this.saving.then(() => this.db.saveGuide(g.spec.id, state)).catch((e) => console.error("Zapis Przewodnika nie powiódł się", e));
     window.scrollTo(0, 0);
     this.render();
