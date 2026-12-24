@@ -234,3 +234,14 @@ details > summary { cursor: pointer; }
 .dlg h2 { margin: 0 0 8px; }
 .dlg-message { margin: 0 0 12px; }
 .dlg-actions { display: flex; flex-direction: column; gap: 8px; }
+/* ---------- Test NFC ---------- */
+.nfc-now { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 220px; margin: 8px 0; padding: 18px 16px; text-align: center; background: var(--surface); border-radius: var(--radius); }
+.nfc-now p { margin: 0; max-width: 36ch; }
+.nfc-title { font-size: 1.8rem; line-height: 1.15; font-weight: 700; }
+.nfc-now.good .nfc-title { color: var(--main); } .nfc-now.bad .nfc-title { color: var(--penalty); }
+.nfc-serial { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-transform: uppercase; overflow-wrap: anywhere; }
+.nfc-tags { list-style: none; margin: 8px 0; padding: 0 14px; background: var(--surface); border-radius: var(--radius); }
+.nfc-tags li { display: grid; grid-template-columns: 1.8em 1fr auto; gap: 8px; align-items: baseline; padding: 10px 0; }
+.nfc-tags li + li { border-top: 1px solid var(--surface2); }
+.nfc-tags li.on { color: var(--main); }
+.nfc-steps { padding-left: 2.2em; } .nfc-steps li + li { margin-top: 8px; }

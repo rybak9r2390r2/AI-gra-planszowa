@@ -115,6 +115,7 @@ export function homeView(app: App): HTMLElement {
       settingToggle("Tryb „Bez spoilerów” (ukryj sumy do końca)", s.no_spoilers, (v) => app.saveSettings({ ...s, no_spoilers: v })),
       settingToggle("Nie wygaszaj ekranu podczas partii", s.wake_lock, (v) => app.saveSettings({ ...s, wake_lock: v })),
       settingToggle("Ciemny motyw", s.theme === "dark", (v) => app.saveSettings({ ...s, theme: v ? "dark" : "light" })),
+      h("a", { class: "setting", href: "#/nfc", "data-testid": "open-nfc" }, h("span", null, "Test naklejek NFC"), h("span", { class: "muted" }, "→")),
     ),
     h("footer", { class: "muted small center" }, app.ui.offlineReady ? "✓ Działa offline" : "Przygotowywanie trybu offline…"),
   );

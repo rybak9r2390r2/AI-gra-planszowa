@@ -20,13 +20,17 @@ Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 - [ ] **Etap 3**: skill AI generujący flow
 - [ ] **Etap 4**: czytnik kart (ESP32 BLE HID)
 
+Czytanie kart telefonem (naklejki NFC):
+
+- [x] **Test naklejek**: ekran `#/nfc` (`src/app/nfc.ts`, `nfcView.ts`), jeszcze bez połączenia z grami
+
 ## Komendy
 
 Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globalnie lub w `node_modules`).
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 271 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 281 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -51,6 +55,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |
 | UI | `src/app/views.ts`, `controls.ts`, `aiViews.ts`, `shareViews.ts`, `main.ts` | Hash-routing, widok Krok po kroku / Tabela, Bottom Sheet, remis, podium. |
 | Asystent (UI) | `src/app/flowController.ts`, `flowView.ts`, `flowVoice.ts`, `dialog.ts` | Model ekranu bez DOM (testy w Node), widok `#/assist/<partia>`, okna `<dialog>` zamiast `confirm()`. |
+| Naklejki NFC | `src/app/nfc.ts`, `nfcView.ts` | Nakładka na Web NFC i dziennik odczytów bez DOM (testy w Node), ekran testu `#/nfc`. |
 | Pamięć | `src/app/db.ts` | IndexedDB: `manifests`, `patches`, `matches`, `players`, `settings`. |
 | Offline | `src/sw/sw.ts` | Cache-First. Nowa wersja czeka na „Aktualizuj”; przycisk jest ukryty w trakcie aktywnej partii. |
 
@@ -122,6 +127,15 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 - **Komendy głosowe** (🎤 obok głównego przycisku, tylko gdy przeglądarka ma `SpeechRecognition`): `flowVoice.ts` dopasowuje frazę do przycisków widocznych na karcie, bez polskich znaków i końcówek („ptak” → Zagraj ptaka, „nektar las”, „znacznik”, „Ania”, „losuj”, „tak” / „nie”). „dalej”, „gotowe”, „następny”, „koniec tury” uruchamiają główny przycisk, „cofnij” cofa. Niejednoznaczna fraza (np. samo „nektar”) nic nie robi i podpowiada warianty. Komenda działa od razu (jak kliknięcie), a komunikat pokazuje, co wykonała.
 - **Lektor** (🔊, domyślnie wyłączony, `speechSynthesis`): czyta przypomnienia po akcji i turę, np. „Tura: Bob. Zostało 7 akcji.”, oraz koniec rundy i gry.
 
+## Test naklejek NFC
+
+Ekran `#/nfc` (Ustawienia → „Test naklejek NFC”) sprawdza, czy telefon czyta naklejki przez przeglądarkę.
+
+- **Gdzie działa**: Chrome na Androidzie, strona po https (Web NFC, `NDEFReader`). Na iPhonie, w Firefoksie i na komputerze ekran wyjaśnia, dlaczego się nie da, i ma przycisk kopiowania adresu.
+- **Numer zamiast zapisu**: kartę rozpoznaje numer fabryczny naklejki (`serialNumber`). Aplikacja niczego na naklejkach nie zapisuje.
+- **Jedno przyłożenie**: naklejka na skraju zasięgu może znikać i wracać kilka razy na sekundę, więc ten sam numer bez sekundy przerwy liczy się raz.
+- **W trakcie testu** ekran nie gaśnie, a wyjście z ekranu wyłącza czytnik. „Kopiuj wynik” daje tekst z liczbą naklejek, nieudanymi odczytami i nazwą przeglądarki.
+
 ## Telefony (iOS / Android)
 
 - **Ikony**: `apple-touch-icon.png` 180×180 dla iOS (Safari ignoruje SVG) oraz PNG 192 i 512 (także `maskable`) w manifeście. Generuje je `npm run icons`; test pilnuje, żeby pliki w `public/` zgadzały się z generatorem.
@@ -132,4 +146,4 @@ Silnik (`src/engine`) i zapis partii (`flow_state` v1) bez zmian; zmienił się 
 
 ## Testy w przeglądarce
 
-`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. Nie są częścią `npm test`, bo wymagają przeglądarki.
+`e2e/*.playwright.js` to scenariusze dla Playwright (`browser_run_code`): wszystkie kontrolki, remis, solo, limity graczy, tryb offline, import AI przez Kopiuj / Wklej oraz BYOK z przechwyconym API Gemini (`e2e/fixtures`: PDF i zdjęcie 2400×1800), a w Etapie 4 (`e2e/etap4.playwright.js`) dyktowanie z atrapą `SpeechRecognition`, karta podium, statystyki, udostępnianie i import linku oraz kopii na drugim „telefonie”, a w `e2e/assistant.playwright.js` pełne partie z Asystentem (Na Skrzydłach + Oceania, Azul) w układzie zakładek, z atrapą mikrofonu i lektora oraz sprawdzeniem, że tura i karta akcji mieszczą się na ekranie 390×844 bez przewijania. `e2e/nfc.playwright.js` sprawdza test NFC z atrapą `NDEFReader`; prawdziwe naklejki wymagają telefonu. Nie są częścią `npm test`, bo wymagają przeglądarki.

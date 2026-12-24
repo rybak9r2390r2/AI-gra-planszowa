@@ -196,6 +196,6 @@ export function statsView(app: App): HTMLElement {
   );
 }
 
-function statCard(label: string, value: string, testid?: string): HTMLElement {
+export function statCard(label: string, value: string, testid?: string): HTMLElement {
   return h("div", { class: "stat-card" }, h("div", { class: "stat-value", ...(testid ? { "data-testid": testid } : {}) }, value), h("div", { class: "muted small" }, label));
 }

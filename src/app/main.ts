@@ -29,6 +29,9 @@ import { matchFlowCommand } from "./flowVoice.ts";
 import * as FC from "./flowController.ts";
 import { flowView } from "./flowView.ts";
 import type { VoiceAction } from "./flowView.ts";
+import { emptyLog, logFailure, logRead, scanNfc } from "./nfc.ts";
+import type { NfcLog, NfcProblem } from "./nfc.ts";
+import { nfcView } from "./nfcView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
@@ -41,6 +44,7 @@ type Route =
   | { name: "import-data" }
   | { name: "incoming"; payload: string }
   | { name: "stats" }
+  | { name: "nfc" }
   | { name: "setup"; gameId: string }
   | { name: "play"; matchId: string }
   | { name: "assist"; matchId: string }
@@ -112,6 +116,15 @@ interface Ui {
   voice: VoiceUi;
   podium: { url: string; blob: Blob; name: string } | null;
   flow: FlowUi;
+  nfc: NfcUi;
+}
+
+/** Ekran testu naklejek. Dziennik żyje do zamknięcia aplikacji (to próba, nie dane gry). */
+interface NfcUi {
+  /** off = czytnik wyłączony, starting = pytanie o zgodę, on = czeka na naklejkę. */
+  phase: "off" | "starting" | "on";
+  log: NfcLog;
+  problem: NfcProblem | null;
 }
 
 /** Stan ekranu Asystenta, który nie jest zdarzeniem gry (zakładka, karta kreatora, odhaczenia). */
@@ -182,6 +195,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "share" && parts[1]) return { name: "share", gameId: parts[1] };
   if (parts[0] === "import-data") return { name: "import-data" };
   if (parts[0] === "stats") return { name: "stats" };
+  if (parts[0] === "nfc") return { name: "nfc" };
   if (parts[0] === "edit" && (parts[1] === "game" || parts[1] === "patch") && parts[2]) return { name: "edit", kind: parts[1], id: parts[2] };
   return { name: "home" };
 }
@@ -193,12 +207,13 @@ export class App {
   knownPlayers: PlayerRecord[] = [];
   match: M.MatchRecord | null = null;
   result: MatchResult | null = null;
-  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi() };
+  ui: Ui = { step: 0, sheet: null, buffer: "", round: 0, manualNote: "", tieOpen: false, setup: null, updateReady: false, offlineReady: false, ai: freshAi(), draft: null, reviewError: "", fieldErrors: {}, manage: null, toast: "", share: null, importer: null, stats: { filter: {}, data: null }, voice: { supported: false, listening: false, heard: "", pending: null, error: "" }, podium: null, flow: freshFlowUi(), nfc: { phase: "off", log: emptyLog(), problem: null } };
   /** Stan Asystenta bieżącej partii (wyliczony z listy zdarzeń). */
   flow: { state: FlowState; skipped: number[] } | null = null;
   /** Przyciski bieżącej karty Asystenta jako cele komend głosowych (wypełnia flowView). */
   flowVoiceTargets: VoiceAction[] = [];
   private stopListening: (() => void) | null = null;
+  private stopReader: (() => void) | null = null;
   aiSettings: AiSettings = { ...DEFAULT_AI_SETTINGS };
   private aiAbort: AbortController | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -238,6 +253,7 @@ export class App {
     const prevMatch = this.match?.match_id;
     this.route = route;
     this.ui.sheet = null;
+    if (route.name !== "nfc") this.stopNfc();
     try {
       if (route.name === "home") {
         this.match = null;
@@ -268,7 +284,7 @@ export class App {
       } else if (route.name === "stats") {
         this.matches = await this.db.listMatches();
         this.ui.stats.data = computeStats(this.matches, this.ui.stats.filter);
-      } else {
+      } else if (route.name !== "nfc") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
           location.hash = "#/";
@@ -392,6 +408,9 @@ export class App {
         break;
       case "stats":
         view = statsView(this);
+        break;
+      case "nfc":
+        view = nfcView(this);
         break;
     }
     this.root.appendChild(view);
@@ -1247,10 +1266,58 @@ export class App {
     location.hash = `#/game/${encodeURIComponent(gameId)}`;
   }
 
+  // ---------- Test NFC ----------
+
+  startNfc(): void {
+    this.stopNfc();
+    const ui = this.ui.nfc;
+    ui.phase = "starting";
+    ui.problem = null;
+    ui.log = { ...ui.log, last: null };
+    this.render();
+    this.stopReader = scanNfc({
+      ready: () => {
+        ui.phase = "on";
+        this.render();
+        this.syncWakeLock();
+      },
+      read: (r) => this.setNfcLog(logRead(ui.log, r)),
+      failed: () => this.setNfcLog(logFailure(ui.log)),
+      error: (p) => {
+        ui.phase = "off";
+        ui.problem = p;
+        this.render();
+      },
+    });
+  }
+
+  /** Wyłącza czytnik, także przy wyjściu z ekranu: naklejki nie mogą reagować w innym miejscu aplikacji. */
+  private stopNfc(): void {
+    this.stopReader?.();
+    this.stopReader = null;
+    this.ui.nfc.phase = "off";
+  }
+
+  cancelNfc(): void {
+    this.stopNfc();
+    this.render();
+  }
+
+  resetNfc(): void {
+    this.setNfcLog(emptyLog());
+  }
+
+  private setNfcLog(log: NfcLog): void {
+    this.ui.nfc.log = log;
+    this.render();
+  }
+
   // ---------- Screen Wake Lock ----------
 
   async syncWakeLock(): Promise<void> {
-    const want = this.settings.wake_lock && this.inActiveMatch() && document.visibilityState === "visible";
+    // Przykładanie naklejek to nie dotykanie ekranu: bez blokady telefon zgasłby w trakcie testu.
+    const needed = this.ui.nfc.phase === "on" || (this.settings.wake_lock && this.inActiveMatch());
+    const want = needed && document.visibilityState === "visible";
     try {
       if (want && !this.wakeLock && "wakeLock" in navigator) {
         this.wakeLock = await navigator.wakeLock.request("screen");
