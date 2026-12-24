@@ -2,6 +2,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { GUIDES } from "../src/games/guides.ts";
+import { myceliaGuide as M } from "../src/games/guideMycelia.ts";
 import { runedarGuide as R } from "../src/games/guideRunedar.ts";
 import { sandcastlesGuide as K } from "../src/games/guideSandcastles.ts";
 import type { GuideSpec } from "../src/games/guideTypes.ts";
@@ -157,6 +158,44 @@ describe("Przewodnik: Zamki", () => {
     assert.deepEqual(G.toggleWinner(G.toggleWinner(s, 0), 1).winners, [0, 1]);
     assert.equal(G.back(K, s).pos.step, "beetle");
     assert.equal(G.back(K, s).end, null);
+  });
+});
+
+describe("Przewodnik: Mycelia", () => {
+  const forest = (n: number, choice = 1) => G.startGuide(M, ["Ania", "Bartek", "Celina", "Darek"].slice(0, n), choice, true);
+
+  it("świątynia: 10, 15 i 20 kropel, a solo jak dla dwóch osób", () => {
+    for (const [n, drops] of [[1, 10], [2, 10], [3, 15], [4, 20]]) assert.match(G.currentStep(M, walk(M, forest(n), "tidy")).note!, new RegExp(`to ${drops} kropel`));
+  });
+
+  it("rundy zaczyna zawsze ta sama osoba, a dogrywka daje każdemu tyle samo tur", () => {
+    let s = walk(M, forest(3), "tidy", "rotate", "draw", "next");
+    assert.equal(who(M, s), "Bartek");
+    s = G.playLastRound(G.openEnd(s));
+    const tidy = G.currentStep(M, walk(M, s, "tidy"));
+    assert.deepEqual(tidy.options.map((o) => o.go), ["draw"], "świątyni już się nie obraca");
+    s = walk(M, s, "tidy", "draw", "next");
+    assert.equal(who(M, s), "Celina");
+    assert.equal(walk(M, s, "tidy", "draw", "next").end, "open");
+    assert.equal(who(M, walk(M, forest(2), "tidy", "draw", "next", "tidy", "draw", "next")), "Ania");
+  });
+
+  it("solo: Gwidyon po każdej turze, tasowanie po piątej karcie, wygrać może też on", () => {
+    let s = forest(1);
+    for (let i = 1; i <= 6; i++) {
+      s = walk(M, s, "tidy", "draw", "ghost");
+      assert.equal(/piąta/.test(G.currentStep(M, s).lines!.join()), i === 5);
+      s = walk(M, s, "next");
+    }
+    assert.deepEqual(G.contenders(M, s), ["Ania", "Gwidyon"]);
+    assert.deepEqual(G.contenders(K, beach()), ["Ania", "Bartek"]);
+  });
+
+  it("karty rozszerzenia mają swoje zasady, a tytuły się nie powtarzają", () => {
+    const titles = (n: number, choice: number) => G.rulesFor(M, forest(n, choice)).map((r) => r.title);
+    assert.ok(!titles(2, 1).includes("Błyskawica"));
+    assert.ok(titles(2, 2).includes("Błyskawica"));
+    for (const n of [1, 2]) assert.equal(new Set(titles(n, 2)).size, titles(n, 2).length);
   });
 });
 

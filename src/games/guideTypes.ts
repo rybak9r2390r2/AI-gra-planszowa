@@ -57,7 +57,7 @@ export interface GuideSpec {
   id: string;
   title: string;
   subtitle: string;
-  theme: "siege" | "beach";
+  theme: "siege" | "beach" | "forest";
   players: { min: number; max: number };
   firstPlayerHint: string;
   choice: { label: string; options: { value: number; label: string; hint: string }[]; initial: number };
@@ -65,8 +65,8 @@ export interface GuideSpec {
   /** Kroki przygotowania po kolei (te, które przeskakują dalej, nie są liczone). */
   setup: string[];
   turnStart: string;
-  /** Gra w rundach: każdy ma kilka tur, a następną rundę zaczyna kolejna osoba. */
-  rounds?: { turnsEach: number; start: string };
+  /** Gra w rundach. start: wspólny krok na początku rundy; rotate: następną rundę zaczyna kolejna osoba. */
+  rounds?: { turnsEach: number; start?: string; rotate?: boolean };
   steps: Record<string, GuideStepFn>;
   rules: GuideRule[];
   /** Liczniki, które aplikacja prowadzi sama. */
@@ -75,5 +75,5 @@ export interface GuideSpec {
   lost?: (c: GuideCtx) => string | null;
   end:
     | { kind: "coop"; win: string[]; lose: string[]; winCount: Counter; loseCount: Counter; note: string }
-    | { kind: "race"; button: string; question: string; lines: string[]; pick: string; tie: string };
+    | { kind: "race"; button: string; question: string; lines: string[]; pick: string; tie: string; /** Przeciwnik w grze jednoosobowej (koniec od razu, bez dogrywania rundy). */ rival?: { name: string; tie: string } };
 }

@@ -22,6 +22,7 @@ Plan „Asystent Rozgrywki” (silnik klocków + skill AI):
 
 Przewodnik (co teraz zrobić, bez liczenia punktów):
 
+- [x] **Mycelia**: ekran `#/guide/mycelia`, wersja podstawowa i z rozszerzeniem, solo przeciw Gwidyonowi
 - [x] **Twierdza: Oblężenie Runedar**: ekran `#/guide/runedar`, przygotowanie, tura krok po kroku, liczniki przegranej, zasady w skrócie, wariant solo
 - [x] **Moje Pierwsze Zamki Burgundii**: ekran `#/guide/sandcastles`, trzy warianty, rundy z dwiema kostkami
 
@@ -35,7 +36,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 304 testy (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 309 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |

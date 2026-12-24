@@ -31,7 +31,7 @@ export const sandcastlesGuide: GuideSpec = {
   ],
   setup: ["k_board", "k_village", "k_crest", "k_deco", "k_skills"],
   turnStart: "choose",
-  rounds: { turnsEach: 2, start: "roll" },
+  rounds: { turnsEach: 2, start: "roll", rotate: true },
   steps: {
     // ---------- przygotowanie ----------
     k_board: (c) => ({

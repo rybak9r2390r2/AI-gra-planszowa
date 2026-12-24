@@ -28,7 +28,7 @@ const TRAIL_MAX = 80;
 const LAST_ROUND = "last_round";
 
 export function playerAt(spec: GuideSpec, n: number, turn: number): number {
-  if (!spec.rounds) return turn % n;
+  if (!spec.rounds?.rotate) return turn % n;
   return (Math.floor(turn / (n * spec.rounds.turnsEach)) + turn) % n;
 }
 
@@ -80,7 +80,7 @@ export function advance(spec: GuideSpec, s: GuideState, o: Pick<GuideOption, "go
   const turn = s.pos.turn + 1;
   const newRound = !!spec.rounds && turn % (s.players.length * spec.rounds.turnsEach) === 0;
   if (newRound && lastRound(s)) return { ...s, trail, pos: { ...s.pos, vars }, end: "open" };
-  return settle(spec, { ...s, trail, pos: { turn, step: newRound ? spec.rounds!.start : spec.turnStart, vars } });
+  return settle(spec, { ...s, trail, pos: { turn, step: (newRound && spec.rounds!.start) || spec.turnStart, vars } });
 }
 
 /** Napis na przycisku kończącym turę: kto gra dalej. */
@@ -111,6 +111,10 @@ export function setCount(spec: GuideSpec, s: GuideState, n: number): GuideState 
   const max = s.end === "win" ? spec.end.winCount.max : spec.end.loseCount.max;
   return { ...s, count: Math.max(0, Math.min(max, n)) };
 }
+
+/** Kto może wygrać: gracze, a solo także przeciwnik. */
+export const contenders = (spec: GuideSpec, s: GuideState): string[] =>
+  spec.end.kind === "race" && spec.end.rival && s.players.length === 1 ? [...s.players, spec.end.rival.name] : s.players;
 
 export const toggleWinner = (s: GuideState, i: number): GuideState => ({ ...s, winners: s.winners.includes(i) ? s.winners.filter((x) => x !== i) : [...s.winners, i] });
 

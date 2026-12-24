@@ -26,6 +26,13 @@ const ICONS: Record<string, string> = {
   village: `<path d="M11 30h42v25H11z" fill="#fff1e0"/><path d="M6 30l7-17h38l7 17z" fill="#e94f4a"/><path d="M20 13l-3 17h9l1-17zM37 13l1 17h9l-3-17z" fill="#fff"/><path d="M37 38h10v17H37z" fill="#2f8fd0"/><path d="M17 37h14v10H17z" fill="#9adcf0"/>`,
   flag: `<path d="M14 8h5v50h-5z" fill="#8a5a33"/><path d="M19 11h34l-8 11 8 11H19z" fill="#ff6b57"/><path d="M31 15l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#ffd166"/>`,
   crown: `<path d="M8 48L6 20l14 11L32 11l12 20 14-11-2 28z" fill="#ffd166"/><circle cx="32" cy="39" r="5" fill="#e94f4a"/><path d="M8 52h48" stroke="#e0a22d" stroke-width="5"/>`,
+  drop: `<path d="M32 6c11 15 18 24 18 34a18 18 0 0 1-36 0C14 30 21 21 32 6z" fill="#4fd1d9"/><path d="M23 41a10 10 0 0 0 9 9" stroke="#e9ffff" stroke-width="4" fill="none"/>`,
+  leaf: `<path d="M32 6l6 11 10-5-2 13 12 3-9 9 4 9-14 0-4 6h-6l-4-6-14 0 4-9-9-9 12-3-2-13 10 5z" fill="#f08a2c"/><path d="M32 18v41M32 36l-9-8M32 36l9-8" fill="none"/>`,
+  temple: `<circle cx="32" cy="32" r="26" fill="#6b4630"/><circle cx="32" cy="32" r="19" fill="#2e8fa8"/><path d="M32 32c0-5 8-4 8 2s-8 10-14 5-4-17 5-19 18 5 17 14" stroke="#c9f7ff" stroke-width="4" fill="none"/>`,
+  mushroom: `<path d="M24 34h16c-1 8 1 14 4 20H20c3-6 5-12 4-20z" fill="#fff1dc"/><path d="M6 36C6 18 18 8 32 8s26 10 26 28c-10 5-42 5-52 0z" fill="#e0483e"/><circle cx="22" cy="23" r="4" fill="#fff"/><circle cx="37" cy="17" r="4" fill="#fff"/><circle cx="45" cy="28" r="4" fill="#fff"/><circle cx="28" cy="45" r="1.800" fill="${INK}"/><circle cx="36" cy="45" r="1.800" fill="${INK}"/>`,
+  ghost: `<path d="M23 34h18l5 22-7-4-7 5-7-5-7 4z" fill="#dff2ff"/><path d="M7 35C7 18 18 9 32 9s25 9 25 26c-10 5-40 5-50 0z" fill="#6fa3d8"/><circle cx="27" cy="43" r="3" fill="${INK}"/><circle cx="37" cy="43" r="3" fill="${INK}"/>`,
+  swap: `<path d="M8 25h30v-9l18 14-18 13v-9H8z" fill="#b06fd0"/><path d="M56 45H30v-6L14 49l16 10v-6h26z" fill="#f2b84b"/>`,
+  bolt: `<path d="M37 5L13 36h15l-5 23 27-34H34z" fill="#ffd166"/>`,
   otter: `<circle cx="17" cy="18" r="6" fill="#9a6643"/><circle cx="47" cy="18" r="6" fill="#9a6643"/><path d="M12 32c0-13 8-20 20-20s20 7 20 20-8 22-20 22-20-9-20-22z" fill="#b57b52"/><ellipse cx="32" cy="40" rx="12" ry="9" fill="#f3d9b8"/><circle cx="24" cy="28" r="2.800" fill="${INK}"/><circle cx="40" cy="28" r="2.800" fill="${INK}"/><path d="M28 35h8l-4 4z" fill="${INK}"/><path d="M27 44q5 4 10 0" fill="none"/>`,
 };
 
@@ -43,7 +50,18 @@ export function icon(name: string, cls = "g-icon"): HTMLElement {
 const merlons = (x: number, y: number, count: number, w = 9) => Array.from({ length: count }, (_, i) => `<path d="M${x + i * w * 1.7} ${y}h${w}v9h-${w}z"/>`).join("");
 const pennants = (y: number, colors: string[]) => Array.from({ length: 14 }, (_, i) => `<path d="M${i * 31 - 8} ${y + 10 * Math.sin((i / 13) * Math.PI)}l22 3-13 19z" fill="${colors[i % colors.length]}"/>`).join("");
 
+const shroom = (x: number, y: number, k: number, cap: string) =>
+  `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-7 0c3-10 3-20 1-28H6c-2 8-2 18 1 28z" fill="#fff1dc"/><path d="M-28-24C-28-44-14-54 0-54s28 10 28 30c-12 5-44 5-56 0z" fill="${cap}"/><g fill="#fff" opacity=".9"><circle cx="-12" cy="-36" r="4"/><circle cx="4" cy="-44" r="4"/><circle cx="14" cy="-31" r="4"/></g><circle cx="-3" cy="-14" r="1.800" fill="#3b2430"/><circle cx="4" cy="-14" r="1.800" fill="#3b2430"/></g>`;
+const dew = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#8ff0f2"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 3}" fill="#fff"/>`;
+
 const SCENES = {
+  forest: `<defs><linearGradient id="g-sky-forest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9be0"/><stop offset=".55" stop-color="#f3a5cf"/><stop offset="1" stop-color="#ffe3c2"/></linearGradient></defs>
+<path fill="url(#g-sky-forest)" d="M0 0h400v220H0z"/><circle cx="200" cy="112" r="40" fill="#fff6dc" opacity=".8"/>
+<g fill="#fff" opacity=".55"><ellipse cx="70" cy="60" rx="46" ry="12"/><ellipse cx="330" cy="82" rx="50" ry="11"/><ellipse cx="236" cy="38" rx="34" ry="8"/></g>
+<path d="M0 142l52-46 44 34 48-44 52 50 60-54 50 44 46-28 48 36v86H0z" fill="#a58bd0"/><path d="M0 166q70-34 150-10t250-14v78H0z" fill="#6fae62"/>
+${shroom(92, 184, 1.35, "#e0483e")}${shroom(302, 182, 1.5, "#a65cc4")}${shroom(248, 184, 0.7, "#f08a2c")}${shroom(148, 186, 0.6, "#f2b84b")}${shroom(360, 188, 0.75, "#e0483e")}${shroom(36, 190, 0.8, "#5f8fd8")}
+<path d="M0 184q100-16 200-2t200-6v44H0z" fill="#2f7048"/>
+${dew(198, 168, 10)}${dew(176, 178, 6)}${dew(222, 178, 7)}${dew(62, 110, 4)}${dew(268, 96, 5)}${dew(344, 122, 4)}${dew(128, 92, 4)}`,
   siege: `<defs><linearGradient id="g-sky-siege" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b1a3a"/><stop offset=".45" stop-color="#b5432e"/><stop offset="1" stop-color="#ffb555"/></linearGradient></defs>
 <path fill="url(#g-sky-siege)" d="M0 0h400v220H0z"/><circle cx="305" cy="112" r="34" fill="#ffe2a0"/>
 <path d="M0 150l58-62 38 36 52-70 60 74 44-40 52 52 46-34 50 44v70H0z" fill="#8c3b3a"/><path d="M148 54l-19 26 14-4 8 10 9-9 13 5z" fill="#ffd9b0"/>
