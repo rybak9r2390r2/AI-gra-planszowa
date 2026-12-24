@@ -238,7 +238,7 @@ export class App {
   private saving: Promise<void> = Promise.resolve();
   private wakeLock: WakeLockSentinel | null = null;
   private waitingWorker: ServiceWorker | null = null;
-  private replay: { gameId: string; selected: string[]; names: string[] } | null = null;
+  private replay: { gameId: string; selected?: string[]; names: string[] } | null = null;
 
   private root: HTMLElement;
   private toastRoot: HTMLElement | null = null;
@@ -1308,6 +1308,16 @@ export class App {
   startGuide(skipSetup: boolean): void {
     const g = this.ui.guide!;
     this.setGuide(startGuide(g.spec, g.names, g.choice, skipSetup));
+  }
+
+  /** Koniec gry z punktami: kalkulator z tymi samymi osobami. */
+  scoreGuide(): void {
+    const g = this.ui.guide!;
+    if (g.spec.end.kind !== "score" || !g.state) return;
+    const { game, rival } = g.spec.end;
+    const names = [...g.state.players, ...(rival && g.state.players.length === 1 ? [rival] : [])];
+    this.replay = { gameId: game, names };
+    location.hash = `#/new/${game}`;
   }
 
   guideSheet(topic: string | null): void {

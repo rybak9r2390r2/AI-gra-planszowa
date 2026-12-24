@@ -33,6 +33,19 @@ const ICONS: Record<string, string> = {
   ghost: `<path d="M23 34h18l5 22-7-4-7 5-7-5-7 4z" fill="#dff2ff"/><path d="M7 35C7 18 18 9 32 9s25 9 25 26c-10 5-40 5-50 0z" fill="#6fa3d8"/><circle cx="27" cy="43" r="3" fill="${INK}"/><circle cx="37" cy="43" r="3" fill="${INK}"/>`,
   swap: `<path d="M8 25h30v-9l18 14-18 13v-9H8z" fill="#b06fd0"/><path d="M56 45H30v-6L14 49l16 10v-6h26z" fill="#f2b84b"/>`,
   bolt: `<path d="M37 5L13 36h15l-5 23 27-34H34z" fill="#ffd166"/>`,
+  train: `<path d="M8 34h34V14h14v32H8z" fill="#d9482b"/><path d="M46 19h7v10h-7z" fill="#bfe8f5"/><path d="M14 34V22h8v12z" fill="#4a3423"/><circle cx="19" cy="13" r="5" fill="#e8eef2"/><circle cx="18" cy="50" r="7" fill="#ffd166"/><circle cx="34" cy="50" r="7" fill="#ffd166"/><circle cx="50" cy="50" r="7" fill="#ffd166"/>`,
+  track: `<path d="M14 58L26 6M50 58L38 6" stroke-width="5" stroke="#6b7785"/><path d="M21 14h22M18 26h28M15 38h34M11 51h42" stroke="#8a5a33" stroke-width="5"/>`,
+  ticket: `<path d="M6 18h52v9a6 6 0 0 0 0 11v9H6v-9a6 6 0 0 0 0-11z" fill="#ffd166"/><path d="M42 19v27" stroke-dasharray="4 5"/><path d="M14 28h20M14 37h13" stroke-width="4" stroke="#b5532f"/>`,
+  station: `<path d="M8 30h48v26H8z" fill="#f3e2c0"/><path d="M4 30l28-20 28 20z" fill="#c33f2d"/><circle cx="32" cy="23" r="5" fill="#fff"/><path d="M27 56V42a5 5 0 0 1 10 0v14z" fill="#5a3a22"/><path d="M13 37h8v9h-8zM43 37h8v9h-8z" fill="#9adcf0"/>`,
+  ferry: `<path d="M6 38h52l-8 14H14z" fill="#d9482b"/><path d="M16 26h30v12H16z" fill="#fff6e2"/><path d="M34 12h9v14h-9z" fill="#ffd166"/><path d="M4 57q7-6 14 0t14 0 14 0 14 0" stroke="#2f8fd0" stroke-width="4" fill="none"/>`,
+  star: `<path d="M32 5l8 18 19 2-14 13 4 20-17-10-17 10 4-20L5 25l19-2z" fill="#ffd166"/>`,
+  pot: `<path d="M10 28h44v16c0 8-6 13-14 13H24c-8 0-14-5-14-13z" fill="#6b7785"/><path d="M6 28h52" stroke-width="6" stroke="#46525e"/><path d="M22 20q-5-6 0-12M34 20q-5-6 0-12M45 20q-5-6 0-12" stroke="#e8823a" stroke-width="4" fill="none"/>`,
+  hat: `<path d="M17 34C5 32 6 16 19 17c3-13 23-13 26 0 13-1 14 15 2 17v20H17z" fill="#fff"/><path d="M17 46h30v9H17z" fill="#e8823a"/><path d="M26 36v7M38 36v7" />`,
+  bag: `<path d="M22 20C10 30 8 40 9 48c1 6 6 9 23 9s22-3 23-9c1-8-1-18-13-28z" fill="#d9a35f"/><path d="M20 20h24l6-12-9 4-9-6-9 6-9-4z" fill="#b57b3b"/><path d="M20 21h24" stroke="#e94f4a" stroke-width="5"/><path d="M32 32l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#fff1cf"/>`,
+  dish: `<ellipse cx="32" cy="48" rx="28" ry="8" fill="#fff"/><path d="M11 45a21 21 0 0 1 42 0z" fill="#c3cbd2"/><circle cx="32" cy="20" r="4" fill="#ffd166"/><path d="M19 39q3-8 10-10" stroke="#fff" stroke-width="4" fill="none"/>`,
+  bell: `<path d="M8 48a24 24 0 0 1 48 0z" fill="#ffd166"/><path d="M5 50h54v7H5z" fill="#8a5a33"/><circle cx="32" cy="19" r="5" fill="#e8823a"/><path d="M17 42q3-9 11-11" stroke="#fff6e0" stroke-width="4" fill="none"/>`,
+  fridge: `<rect x="15" y="5" width="34" height="52" rx="5" fill="#bfe8f5"/><path d="M15 24h34"/><path d="M22 12v7M22 30v12" stroke-width="4"/>`,
+  burger: `<path d="M9 28c1-13 10-19 23-19s22 6 23 19z" fill="#e8a04a"/><path d="M7 31q6 7 12 0 6 7 13 0 6 7 13 0 6 7 12 0v5H7z" fill="#7cc04b"/><path d="M8 38h48v7H8z" fill="#7a4327"/><path d="M9 47h46c0 6-4 9-9 9H18c-5 0-9-3-9-9z" fill="#e8a04a"/><path d="M22 18h1M32 15h1M42 19h1" stroke="#fff6e0" stroke-width="4"/>`,
   otter: `<circle cx="17" cy="18" r="6" fill="#9a6643"/><circle cx="47" cy="18" r="6" fill="#9a6643"/><path d="M12 32c0-13 8-20 20-20s20 7 20 20-8 22-20 22-20-9-20-22z" fill="#b57b52"/><ellipse cx="32" cy="40" rx="12" ry="9" fill="#f3d9b8"/><circle cx="24" cy="28" r="2.800" fill="${INK}"/><circle cx="40" cy="28" r="2.800" fill="${INK}"/><path d="M28 35h8l-4 4z" fill="${INK}"/><path d="M27 44q5 4 10 0" fill="none"/>`,
 };
 
@@ -62,6 +75,28 @@ const SCENES = {
 ${shroom(92, 184, 1.35, "#e0483e")}${shroom(302, 182, 1.5, "#a65cc4")}${shroom(248, 184, 0.7, "#f08a2c")}${shroom(148, 186, 0.6, "#f2b84b")}${shroom(360, 188, 0.75, "#e0483e")}${shroom(36, 190, 0.8, "#5f8fd8")}
 <path d="M0 184q100-16 200-2t200-6v44H0z" fill="#2f7048"/>
 ${dew(198, 168, 10)}${dew(176, 178, 6)}${dew(222, 178, 7)}${dew(62, 110, 4)}${dew(268, 96, 5)}${dew(344, 122, 4)}${dew(128, 92, 4)}`,
+  train: `<defs><linearGradient id="g-sky-train" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d5d8f"/><stop offset=".6" stop-color="#f2b880"/><stop offset="1" stop-color="#ffe5b8"/></linearGradient></defs>
+<path fill="url(#g-sky-train)" d="M0 0h400v220H0z"/><circle cx="92" cy="96" r="28" fill="#fff0c8"/>
+<path d="M0 150l70-70 46 48 56-76 70 82 48-50 60 58 50-36v114H0z" fill="#6f7fa6"/><path d="M172 52l-20 27 14-5 7 9 9-8 13 3zM70 80l-16 16 13-3 9 6 6-6z" fill="#fff"/>
+<path d="M0 168q90-34 190-12t210-14v78H0z" fill="#5d8f5a"/><path d="M0 184q120-14 400 0v36H0z" fill="#3f6f49"/>
+<path d="M0 183h400" stroke="#4a3423" stroke-width="4"/><path d="M4 188h392" stroke="#8a5a33" stroke-width="7" stroke-dasharray="7 9"/>
+<g fill="#fff" opacity=".85"><circle cx="262" cy="96" r="9"/><circle cx="246" cy="84" r="13"/><circle cx="222" cy="74" r="17"/><circle cx="192" cy="68" r="12"/></g>
+<path d="M208 138h66v36h-66z" fill="#c63a2b"/><path d="M202 118h28v56h-28z" fill="#a52d22"/><path d="M198 112h36v7h-36z" fill="#3b2a22"/><path d="M207 124h17v16h-17z" fill="#ffe9a8"/><path d="M256 114h12v24h-12z" fill="#3b2a22"/><path d="M252 109h20v7h-20z" fill="#e0a22d"/><path d="M274 144h8v24h-8z" fill="#e0a22d"/><path d="M274 172l22 10h-22z" fill="#3b2a22"/>
+<path d="M128 130h66v44h-66z" fill="#2f6f8f"/><path d="M124 124h74v7h-74z" fill="#24506a"/><path d="M136 138h13v14h-13zM155 138h13v14h-13zM174 138h13v14h-13z" fill="#ffe9a8"/>
+<path d="M50 130h66v44H50z" fill="#d9952f"/><path d="M46 124h74v7H46z" fill="#a86d1d"/><path d="M58 138h13v14H58zM77 138h13v14H77zM96 138h13v14H96z" fill="#fff6dc"/><path d="M116 168h12v4h-12zM194 168h10v4h-10z" fill="#3b2a22"/>
+<g fill="#3b2a22"><circle cx="66" cy="176" r="7"/><circle cx="100" cy="176" r="7"/><circle cx="144" cy="176" r="7"/><circle cx="178" cy="176" r="7"/><circle cx="216" cy="175" r="9"/><circle cx="240" cy="176" r="7"/><circle cx="260" cy="176" r="7"/></g>
+<g fill="#2f5a3c"><path d="M330 176l16-46 16 46zM356 182l14-38 14 38zM18 182l12-34 12 34z"/></g>`,
+  kitchen: `<defs><linearGradient id="g-sky-kitchen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a63"/><stop offset=".6" stop-color="#e07a72"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs>
+<path fill="url(#g-sky-kitchen)" d="M0 0h400v220H0z"/><circle cx="200" cy="104" r="30" fill="#fff0c8"/>
+<path d="M0 118h400v102H0z" fill="#2b6f7f"/><path d="M168 126h64M176 136h48M184 146h32" stroke="#ffe5b0" stroke-width="4" opacity=".7"/>
+<path d="M20 74h66v92H20z" fill="#e8a04a"/><path d="M12 76l41-30 41 30z" fill="#a83c3c"/><path d="M92 92h52v74H92z" fill="#5fae9f"/><path d="M86 94l32-24 32 24z" fill="#2d6e63"/>
+<path d="M314 70h66v96h-66z" fill="#c9648c"/><path d="M306 72l41-30 41 30z" fill="#5c3a78"/><path d="M256 92h52v74h-52z" fill="#f0d08a"/><path d="M250 94l32-24 32 24z" fill="#c0612f"/>
+<g fill="#fff0b0"><path d="M30 88h14v16H30zM60 88h14v16H60zM102 104h12v14h-12zM122 104h12v14h-12zM324 86h14v16h-14zM354 86h14v16h-14zM266 104h12v14h-12zM286 104h12v14h-12z"/></g>
+<path d="M18 126h70v10l-9 8-9-8-8 8-9-8-9 8-9-8-9 8-9-8z" fill="#fff"/><path d="M312 126h70v10l-9 8-9-8-8 8-9-8-9 8-9-8-9 8-9-8z" fill="#fff"/>
+<path d="M0 164h400v56H0z" fill="#7a4d35"/><path d="M0 164h400v7H0z" fill="#9c6646"/>
+<path d="M162 142h76v28c0 14-12 22-26 22h-24c-14 0-26-8-26-22z" fill="#4b5966"/><path d="M154 138h92v9h-92z" fill="#38434e"/><ellipse cx="200" cy="138" rx="38" ry="6" fill="#ff9a4a"/>
+<path d="M180 126q-9-12 0-22M200 124q-9-12 0-24M220 126q-9-12 0-22" stroke="#fff" stroke-width="5" fill="none" opacity=".75"/>
+<path d="M0 26q100 30 200 6t200-8" stroke="#2a1c40" stroke-width="2" fill="none"/><g fill="#ffd166"><circle cx="40" cy="38" r="6"/><circle cx="92" cy="45" r="6"/><circle cx="146" cy="43" r="6"/><circle cx="200" cy="34" r="6"/><circle cx="254" cy="26" r="6"/><circle cx="308" cy="24" r="6"/><circle cx="362" cy="25" r="6"/></g>`,
   siege: `<defs><linearGradient id="g-sky-siege" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b1a3a"/><stop offset=".45" stop-color="#b5432e"/><stop offset="1" stop-color="#ffb555"/></linearGradient></defs>
 <path fill="url(#g-sky-siege)" d="M0 0h400v220H0z"/><circle cx="305" cy="112" r="34" fill="#ffe2a0"/>
 <path d="M0 150l58-62 38 36 52-70 60 74 44-40 52 52 46-34 50 44v70H0z" fill="#8c3b3a"/><path d="M148 54l-19 26 14-4 8 10 9-9 13 5z" fill="#ffd9b0"/>

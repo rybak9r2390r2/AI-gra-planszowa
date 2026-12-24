@@ -19,7 +19,7 @@ export function guideTile(spec: GuideSpec): HTMLElement {
     "a",
     { class: `g-tile g-${spec.theme}`, href: `#/guide/${spec.id}`, "data-guide": spec.id },
     scene(spec.theme),
-    h("div", { class: "g-tile-text" }, h("b", null, spec.title), h("span", null, `${spec.subtitle} · ${min}–${max} graczy`)),
+    h("div", { class: "g-tile-text" }, h("b", null, spec.title), h("span", null, `${min}–${max} graczy`)),
   );
 }
 
@@ -105,7 +105,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
   const step = G.currentStep(spec, s);
   const player = G.currentPlayer(spec, s);
   const stage = spec.stages.findIndex((x) => x.id === step.stage);
-  const everyone = !!spec.rounds && s.pos.step === spec.rounds.start;
+  const everyone = !!spec.simultaneous || !!spec.rounds && s.pos.step === spec.rounds.start;
   const setup = step.stage ? null : G.setupProgress(spec, s);
   const status = step.stage ? G.statusFor(spec, s) : [];
   const steps = setup ? setup.of : spec.stages.length;
@@ -114,7 +114,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
     "div",
     { class: "g-who", "data-testid": "guide-player" },
     step.stage && !everyone && s.players.length > 1 ? avatar(s.players[player], player) : null,
-    h("div", null, h("b", null, setup ? "Przygotowanie" : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : spec.stages[stage].label)),
+    h("div", null, h("b", null, setup ? "Przygotowanie" : spec.simultaneous ? `Runda ${s.pos.turn + 1} z ${spec.simultaneous}` : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : spec.stages[stage].label)),
   );
   const run = (o: (typeof step.options)[number]) => app.setGuide(G.advance(spec, s, o));
   const pics = step.options.length > 2;
@@ -127,7 +127,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
       top,
       [
         h("div", { class: "g-dots", "aria-hidden": "true" }, Array.from({ length: steps }, (_, i) => h("i", { class: i === at ? "on" : i < at ? "done" : "" }))),
-        G.lastRound(s) ? h("p", { class: "g-banner" }, "Ostatnia runda!") : null,
+        G.lastRound(s) ? h("p", { class: "g-banner" }, spec.end.kind === "score" ? "Ostatnie tury!" : "Ostatnia runda!") : null,
         stepCard(step, s.pos.step),
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
         status.length ? h("ul", { class: "g-status", "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
@@ -138,7 +138,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           { class: `g-options ${pics ? "pics" : ""}` },
           // Przy pytaniu zostaje odpowiedź, a kto gra dalej, jest pod nią mniejszym drukiem.
           step.options.map((o, i) => {
-            const next = o.go === "next" ? G.nextLabel(spec, s, o) : "";
+            const next = o.go === "next" || o.go === "last" ? G.nextLabel(spec, s, o) : "";
             const asked = step.options.length > 1;
             return btn(next && !asked ? next : o.label, () => run(o), { class: i === 0 && !pics ? "main" : "", "data-go": o.go }, o.icon, asked ? next : "");
           }),
@@ -151,7 +151,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
             ? h("button", { type: "button", "data-testid": "guide-skip", onclick: () => app.setGuide(G.advance(spec, s, { go: spec.rounds?.start ?? spec.turnStart })) }, "Pomiń")
             : [
                 h("button", { type: "button", "data-testid": "guide-rules", onclick: () => app.guideSheet("") }, "Zasady"),
-                G.lastRound(s) ? null : h("button", { type: "button", "data-testid": "guide-end", onclick: () => app.setGuide(G.openEnd(s)) }, spec.end.kind === "race" ? spec.end.button : "Koniec gry?"),
+                G.lastRound(s) || (spec.end.kind === "score" && !spec.end.button) ? null : h("button", { type: "button", "data-testid": "guide-end", onclick: () => app.setGuide(G.openEnd(s)) }, spec.end.kind === "coop" ? "Koniec gry?" : spec.end.button),
               ],
         ),
       ],
@@ -194,6 +194,20 @@ function endView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
       ],
       [h("div", { class: "g-options" }, btn("Wygraliśmy!", set(G.setEnd(s, "win")), { class: "main", "data-testid": "guide-win" }), btn("Przegraliśmy", set(G.setEnd(s, "lose")), { "data-testid": "guide-lose" })), tools("↶ Gramy dalej")],
     );
+  }
+  if (end.kind === "score") {
+    const c = G.context(spec, s);
+    if (!G.lastRound(s)) {
+      return shell(app, spec, null, [h("section", { class: "g-card" }, icon("flag", "g-medal"), h("h2", null, end.question), end.lines!(c).map((l) => h("p", { class: "g-line" }, l)))], [
+        h("div", { class: "g-options" }, btn("Tak, ostatnie tury", set(G.playLastRound(s, spec)), { class: "main", "data-testid": "guide-last" })),
+        tools("↶ Jeszcze nie"),
+      ]);
+    }
+    const note = end.note(c);
+    return shell(app, spec, null, [h("section", { class: "g-card" }, icon("star", "g-medal"), h("h2", null, end.title), h("ol", null, end.score(c).map((l) => h("li", null, l))), note ? h("p", { class: "g-note" }, note) : null)], [
+      btn("Policz punkty", () => app.scoreGuide(), { class: "main", "data-testid": "guide-score" }),
+      h("div", { class: "g-tools" }, h("button", { type: "button", "data-testid": "guide-back", onclick: set(G.back(spec, s)) }, "↶ Cofnij"), h("button", { type: "button", "data-testid": "guide-new", onclick: () => app.newGuide() }, "Nowa gra")),
+    ]);
   }
   if (s.end === "open" && end.kind === "race") {
     const rivals = G.contenders(spec, s);

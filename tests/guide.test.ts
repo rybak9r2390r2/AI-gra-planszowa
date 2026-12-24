@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { GUIDES } from "../src/games/guides.ts";
 import { myceliaGuide as M } from "../src/games/guideMycelia.ts";
 import { runedarGuide as R } from "../src/games/guideRunedar.ts";
+import { critterGuide as C } from "../src/games/guideCritter.ts";
+import { trainGuide as T } from "../src/games/guideTrain.ts";
+import { STARTER_GAMES } from "../src/games/templates.ts";
 import { sandcastlesGuide as K } from "../src/games/guideSandcastles.ts";
 import type { GuideSpec } from "../src/games/guideTypes.ts";
 import * as G from "../src/app/guide.ts";
@@ -196,6 +199,87 @@ describe("Przewodnik: Mycelia", () => {
     assert.ok(!titles(2, 1).includes("Błyskawica"));
     assert.ok(titles(2, 2).includes("Błyskawica"));
     for (const n of [1, 2]) assert.equal(new Set(titles(n, 2)).size, titles(n, 2).length);
+  });
+});
+
+describe("Przewodnik: Wsiąść do Pociągu", () => {
+  const rail = (n: number, map = 1) => G.startGuide(T, ["Ania", "Bartek", "Celina"].slice(0, n), map, true);
+  const drive = ["cards", "next"];
+
+  it("po sygnale każdy ma jeszcze jedną turę, łącznie z osobą, która go dała", () => {
+    let s = walk(T, rail(3), ...drive, "route", "last");
+    const order: string[] = [];
+    while (!s.end) {
+      order.push(who(T, s)[0]);
+      s = walk(T, s, ...drive);
+    }
+    assert.equal(order.join(""), "CAB");
+    assert.ok(!G.back(T, s).end);
+    let b = G.playLastRound(G.openEnd(walk(T, rail(2), "route")), T);
+    b = walk(T, b, "next", ...drive);
+    assert.equal(who(T, b), "Ania");
+    assert.equal(walk(T, b, ...drive).end, "open");
+  });
+
+  it("Europa: dworzec, inna punktacja i 2 wagoniki", () => {
+    const has = (map: number) => G.currentStep(T, rail(2, map)).options.some((o) => o.go === "station");
+    assert.deepEqual([has(1), has(2)], [false, true]);
+    assert.match(G.currentStep(T, walk(T, rail(2, 1), "route")).options[1].label, /3 wagoniki/);
+    const eu = G.currentStep(T, walk(T, rail(2, 2), "route"));
+    assert.match(eu.options[1].label, /2 wagoniki/);
+    assert.match(eu.note!, /8 pól 21/);
+  });
+});
+
+describe("Przewodnik: Zwierzęce Rewolucje", () => {
+  const bistro = (n: number, choice = 1) => G.startGuide(C, ["Ania", "Bartek", "Celina", "Darek", "Ewa"].slice(0, n), choice, true);
+  /** Zakupy we wszystkich lokacjach. */
+  const shopping = (s: GuideState) => {
+    const seen: string[] = [];
+    while (s.pos.step === "shop") {
+      seen.push(G.currentStep(C, s).title);
+      s = G.advance(C, s, G.currentStep(C, s).options[0]);
+    }
+    return { s, seen };
+  };
+
+  it("lokacje zależą od liczby graczy, a każda runda zaczyna od Zupowozu", () => {
+    for (const [n, count] of [[1, 5], [2, 5], [3, 6], [5, 8]]) {
+      const { s, seen } = shopping(walk(C, bistro(n), "plan", "run", "shop"));
+      assert.equal(seen.length, count);
+      assert.deepEqual([seen[0], seen.at(-1)], ["Zupowóz", "Akademia"]);
+      assert.equal(s.pos.vars.place, 0);
+    }
+  });
+
+  it("7 rund: wyzwania po 3 i 6, limit lodówki 5 i 10, po 7 krytyk i punktacja", () => {
+    let s = bistro(2);
+    const log: string[] = [];
+    for (let r = 1; r <= 7; r++) {
+      assert.equal(s.pos.turn, r - 1);
+      const start = G.currentStep(C, s).lines!.join(" ");
+      assert.equal(/blokady/.test(start), r === 3 || r === 6);
+      assert.equal(/wyzwanie/.test(start), r < 7);
+      s = shopping(walk(C, s, "plan", "run", "shop")).s;
+      if (r === 7) s = walk(C, s, "critic", "end");
+      else if (r % 3 === 0) {
+        s = walk(C, s, "dishes", "fridge");
+        log.push(`${r}:${G.currentStep(C, s).title}`);
+        s = walk(C, s, "next");
+      } else s = walk(C, s, "next");
+    }
+    assert.deepEqual(log, ["3:Lodówka mieści 5", "6:Lodówka mieści 10"]);
+    assert.equal(s.end, "open");
+    assert.equal(G.back(C, s).pos.step, "critic");
+  });
+
+  it("punktacja prowadzi do istniejących szablonów kalkulatora", () => {
+    for (const g of GUIDES) if (g.end.kind === "score") {
+      const { game } = g.end;
+      const t = STARTER_GAMES.find((x) => x.meta.game_id === game);
+      assert.ok(t, game);
+      assert.ok(t.meta.players.max >= g.players.max);
+    }
   });
 });
 

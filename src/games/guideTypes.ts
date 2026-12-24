@@ -19,7 +19,7 @@ export interface GuideCtx {
 
 export interface GuideOption {
   label: string;
-  /** Id kroku, "next" (następna tura) albo "win". */
+  /** Id kroku albo: "next" (następna tura), "last" (jak next, ale zaczynają się ostatnie tury), "win", "end" (punktacja). */
   go: string;
   icon?: string;
   set?: Record<string, number>;
@@ -57,7 +57,7 @@ export interface GuideSpec {
   id: string;
   title: string;
   subtitle: string;
-  theme: "siege" | "beach" | "forest";
+  theme: "siege" | "beach" | "forest" | "train" | "kitchen";
   players: { min: number; max: number };
   firstPlayerHint: string;
   choice: { label: string; options: { value: number; label: string; hint: string }[]; initial: number };
@@ -67,6 +67,8 @@ export interface GuideSpec {
   turnStart: string;
   /** Gra w rundach. start: wspólny krok na początku rundy; rotate: następną rundę zaczyna kolejna osoba. */
   rounds?: { turnsEach: number; start?: string; rotate?: boolean };
+  /** Wszyscy grają naraz: tura to runda, a to jest ich liczba. */
+  simultaneous?: number;
   steps: Record<string, GuideStepFn>;
   rules: GuideRule[];
   /** Liczniki, które aplikacja prowadzi sama. */
@@ -74,6 +76,8 @@ export interface GuideSpec {
   /** Przegrana, którą aplikacja rozpoznaje z liczników. */
   lost?: (c: GuideCtx) => string | null;
   end:
+    /** Punkty liczy kalkulator (game = id szablonu). button: ktoś zaczyna ostatnie tury, każdy ma jeszcze jedną. */
+    | { kind: "score"; game: string; rival?: string; button?: string; question?: string; lines?: (c: GuideCtx) => string[]; title: string; score: (c: GuideCtx) => string[]; note: (c: GuideCtx) => string }
     | { kind: "coop"; win: string[]; lose: string[]; winCount: Counter; loseCount: Counter; note: string }
     | { kind: "race"; button: string; question: string; lines: string[]; pick: string; tie: string; /** Przeciwnik w grze jednoosobowej (koniec od razu, bez dogrywania rundy). */ rival?: { name: string; tie: string } };
 }

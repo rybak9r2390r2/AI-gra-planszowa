@@ -26,13 +26,16 @@ export interface GuideState {
 
 const TRAIL_MAX = 80;
 const LAST_ROUND = "last_round";
+/** Numer ostatniej tury w grach, w których po sygnale każdy ma jeszcze jedną. */
+const LAST_TURN = "last_turn";
+const lastTurns = (s: GuideState): Record<string, number> => ({ [LAST_ROUND]: 1, [LAST_TURN]: s.pos.turn + s.players.length });
 
 export function playerAt(spec: GuideSpec, n: number, turn: number): number {
   if (!spec.rounds?.rotate) return turn % n;
   return (Math.floor(turn / (n * spec.rounds.turnsEach)) + turn) % n;
 }
 
-function context(spec: GuideSpec, s: GuideState): GuideCtx {
+export function context(spec: GuideSpec, s: GuideState): GuideCtx {
   const n = s.players.length;
   const { turn, vars } = s.pos;
   return { n, choice: s.choice, turn, own: Math.floor(turn / n), player: playerAt(spec, n, turn), names: s.players, v: (k) => vars[k] ?? 0 };
@@ -70,16 +73,17 @@ export function setupProgress(spec: GuideSpec, s: GuideState): { at: number; of:
 
 export function advance(spec: GuideSpec, s: GuideState, o: Pick<GuideOption, "go" | "set">): GuideState {
   const trail = [...s.trail, s.pos].slice(-TRAIL_MAX);
-  const vars = { ...s.pos.vars, ...o.set };
+  const vars = { ...s.pos.vars, ...o.set, ...(o.go === "last" ? lastTurns(s) : {}) };
+  if (o.go === "end") return { ...s, trail, pos: { ...s.pos, vars: { ...vars, [LAST_ROUND]: 1 } }, end: "open" };
   if (o.go === "win") return { ...s, trail, pos: { ...s.pos, vars }, end: "win", count: 0 };
-  if (o.go !== "next") {
+  if (o.go !== "next" && o.go !== "last") {
     const kept: GuideState = { ...s, trail, pos: { ...s.pos, vars } };
     if (lostReason(spec, kept)) return { ...kept, end: "lose", count: 0 };
     return settle(spec, { ...kept, pos: { ...kept.pos, step: o.go } });
   }
   const turn = s.pos.turn + 1;
   const newRound = !!spec.rounds && turn % (s.players.length * spec.rounds.turnsEach) === 0;
-  if (newRound && lastRound(s)) return { ...s, trail, pos: { ...s.pos, vars }, end: "open" };
+  if ((newRound && lastRound(s)) || (vars[LAST_TURN] && turn > vars[LAST_TURN])) return { ...s, trail, pos: { ...s.pos, vars }, end: "open" };
   return settle(spec, { ...s, trail, pos: { turn, step: (newRound && spec.rounds!.start) || spec.turnStart, vars } });
 }
 
@@ -87,6 +91,7 @@ export function advance(spec: GuideSpec, s: GuideState, o: Pick<GuideOption, "go
 export function nextLabel(spec: GuideSpec, s: GuideState, o: GuideOption): string {
   const next = advance(spec, s, o);
   if (next.end) return "Koniec gry!";
+  if (spec.simultaneous) return `Runda ${next.pos.turn + 1}`;
   if (s.players.length === 1) return "Następna tura";
   if (spec.rounds && next.pos.step === spec.rounds.start) return "Nowa runda";
   return `Teraz ${next.players[currentPlayer(spec, next)]}`;
@@ -94,7 +99,7 @@ export function nextLabel(spec: GuideSpec, s: GuideState, o: GuideOption): strin
 
 /** Cofa ostatni krok. Pytanie o koniec otwarte przyciskiem nie jest krokiem, więc tylko się zamyka. */
 export function back(spec: GuideSpec, s: GuideState): GuideState {
-  if (s.end === "open" && !(spec.end.kind === "race" && lastRound(s) && s.trail.length)) return { ...s, end: null };
+  if (s.end === "open" && !(spec.end.kind !== "coop" && lastRound(s) && s.trail.length)) return { ...s, end: null };
   if (s.end && s.end !== "open" && spec.end.kind === "race") return { ...s, end: "open" };
   const pos = s.trail.at(-1);
   return pos ? { ...s, pos, trail: s.trail.slice(0, -1), end: null, count: 0, winners: [] } : { ...s, end: null };
@@ -104,7 +109,12 @@ export const openEnd = (s: GuideState): GuideState => ({ ...s, end: "open" });
 /** Wynik wybrany na ekranie końca gry; „Cofnij” wraca do kroku, na którym graliśmy. */
 export const setEnd = (s: GuideState, end: "win" | "lose"): GuideState => ({ ...s, trail: [...s.trail, s.pos], end, count: 0 });
 /** Ktoś dotarł do mety: dogrywamy rundę. */
-export const playLastRound = (s: GuideState): GuideState => ({ ...s, end: null, trail: [...s.trail, s.pos], pos: { ...s.pos, vars: { ...s.pos.vars, [LAST_ROUND]: 1 } } });
+export const playLastRound = (s: GuideState, spec?: GuideSpec): GuideState => ({
+  ...s,
+  end: null,
+  trail: [...s.trail, s.pos],
+  pos: { ...s.pos, vars: { ...s.pos.vars, ...(spec?.end.kind === "score" ? lastTurns(s) : { [LAST_ROUND]: 1 }) } },
+});
 
 export function setCount(spec: GuideSpec, s: GuideState, n: number): GuideState {
   if (spec.end.kind !== "coop") return s;

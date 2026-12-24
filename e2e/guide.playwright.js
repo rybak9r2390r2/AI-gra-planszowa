@@ -142,6 +142,58 @@ async (page) => {
     await p.click('[data-testid=guide-announce]');
     check('solo: wygrywa Gwidyon', (await p.textContent('.g-names')) === 'Gwidyon');
     await settle(); await shot('60-mycelia-wynik');
+
+    await p.goto('http://localhost:8765/#/guide/train');
+    await p.fill('[aria-label="Imię gracza 1"]', 'Ania');
+    await p.fill('[aria-label="Imię gracza 2"]', 'Bartek');
+    await p.click('[data-choice="2"]');
+    await settle(); await shot('61-pociag-start');
+    await p.click('[data-testid=guide-start]');
+    await go('t_cards', 't_tickets', 'choose');
+    await settle(); await shot('62-pociag-wybor');
+    await go('cards');
+    await settle(); await shot('63-pociag-karty');
+    await go('next', 'route');
+    await settle(); await shot('64-pociag-trasa');
+    await p.click('[data-go=last]');
+    check('ostatnie tury', (await p.textContent('.g-banner')) === 'Ostatnie tury!');
+    await go('tickets', 'next', 'station');
+    await p.click('[data-go=next]');
+    await settle(); await shot('65-pociag-koniec');
+    await p.click('[data-testid=guide-score]');
+    await p.waitForFunction(() => location.hash === '#/new/ticket-to-ride');
+    await p.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Bartek'));
+    check('kalkulator zna graczy', true);
+
+    await p.goto('http://localhost:8765/#/guide/critter');
+    await p.fill('[aria-label="Imię gracza 1"]', 'Ania');
+    await p.fill('[aria-label="Imię gracza 2"]', 'Bartek');
+    await p.click('[data-testid=guide-start]');
+    await go('c_cards', 'c_places', 'c_player');
+    await p.click('[data-go=c_rest]');
+    await p.waitForSelector('[data-step=start]');
+    await layout('start'); await settle(); await shot('66-rewolucje-dostawa');
+    for (let r = 1; r <= 7; r++) {
+      await p.click('[data-go=plan]');
+      if (r === 2) { await settle(); await shot('67-rewolucje-plan'); await layout('plan'); }
+      await p.click('[data-go=run]');
+      await p.click('[data-go=shop]');
+      if (r === 1) { await settle(); await shot('68-rewolucje-zakupy'); await layout('shop'); }
+      while (await p.locator('[data-go=shop]').count()) await p.click('[data-go=shop]');
+      await p.click('[data-go=close]');
+      if (r === 3 || r === 6) {
+        await p.click('[data-go=dishes]');
+        if (r === 3) { await settle(); await shot('69-rewolucje-wyzwania'); await layout('dishes'); }
+        await p.click('[data-go=fridge]');
+      }
+      if (r < 7) await p.click('[data-go=next]');
+    }
+    await go('critic');
+    await p.click('[data-go=end]');
+    await settle(); await shot('70-rewolucje-koniec');
+    await p.click('[data-testid=guide-score]');
+    await p.waitForFunction(() => location.hash === '#/new/critter-kitchen');
+    check('Rewolucje: 7 rund i kalkulator', true);
   } catch (e) { errors.push('SCENARIUSZ: ' + e.message.split('\n')[0]); }
   await ctx.close();
   return { log, errors };
