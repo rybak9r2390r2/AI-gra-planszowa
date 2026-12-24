@@ -144,6 +144,7 @@ select { font: inherit; color: inherit; min-height: 44px; padding: 0 10px; borde
 .preview-rows { margin: 8px 0; padding-left: 1.6em; }
 .patch-item .row-actions { margin-top: 6px; }
 details > summary { cursor: pointer; }
+.sticky-actions.stack { flex-wrap: wrap; } .sticky-actions.stack .btn { flex: 1 1 40%; } .sticky-actions.stack a.btn { flex: 1 0 100%; order: -1; text-decoration: none; min-height: 56px; }
 .review .sticky-actions .btn.ghost { flex: 0 0 auto; }
 /* ---------- Etap 4 ---------- */
 .row-actions.wrap { flex-wrap: wrap; }

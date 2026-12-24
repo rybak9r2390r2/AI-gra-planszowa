@@ -290,7 +290,7 @@ export function setupView(app: App): HTMLElement {
     composeError || st.error ? h("p", { class: "error", role: "alert" }, composeError || st.error) : null,
     h(
       "div",
-      { class: "sticky-actions" },
+      { class: `sticky-actions ${guide ? "stack" : ""}` },
       composed?.flow
         ? [
             h("button", { type: "button", class: "btn", "data-testid": "start", onclick: () => app.startMatch(false) }, "Tylko policz punkty"),
