@@ -276,9 +276,12 @@ describe("Przewodnik: Zwierzęce Rewolucje", () => {
   it("punktacja prowadzi do istniejących szablonów kalkulatora", () => {
     for (const g of GUIDES) if (g.end.kind === "score") {
       const { game } = g.end;
-      const t = STARTER_GAMES.find((x) => x.meta.game_id === game);
-      assert.ok(t, game);
+      for (const o of g.choice.options) {
+      const id = game(G.context(g, G.startGuide(g, [], o.value)));
+      const t = STARTER_GAMES.find((x) => x.meta.game_id === id);
+      assert.ok(t, id);
       assert.ok(t.meta.players.max >= g.players.max);
+      }
     }
   });
 });

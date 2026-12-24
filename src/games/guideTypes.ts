@@ -77,7 +77,7 @@ export interface GuideSpec {
   lost?: (c: GuideCtx) => string | null;
   end:
     /** Punkty liczy kalkulator (game = id szablonu). button: ktoś zaczyna ostatnie tury, każdy ma jeszcze jedną. */
-    | { kind: "score"; game: string; rival?: string; button?: string; question?: string; lines?: (c: GuideCtx) => string[]; title: string; score: (c: GuideCtx) => string[]; note: (c: GuideCtx) => string }
+    | { kind: "score"; game: (c: GuideCtx) => string; rival?: string; button?: string; question?: string; lines?: (c: GuideCtx) => string[]; title: string; score: (c: GuideCtx) => string[]; note: (c: GuideCtx) => string }
     | { kind: "coop"; win: string[]; lose: string[]; winCount: Counter; loseCount: Counter; note: string }
     | { kind: "race"; button: string; question: string; lines: string[]; pick: string; tie: string; /** Przeciwnik w grze jednoosobowej (koniec od razu, bez dogrywania rundy). */ rival?: { name: string; tie: string } };
 }

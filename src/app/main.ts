@@ -34,7 +34,7 @@ import type { NfcLog, NfcProblem } from "./nfc.ts";
 import { nfcView } from "./nfcView.ts";
 import { findGuide } from "../games/guides.ts";
 import type { GuideSpec } from "../games/guideTypes.ts";
-import { restoreGuide, startGuide } from "./guide.ts";
+import { context, restoreGuide, startGuide } from "./guide.ts";
 import type { GuideState } from "./guide.ts";
 import { guideView } from "./guideView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
@@ -1314,7 +1314,8 @@ export class App {
   scoreGuide(): void {
     const g = this.ui.guide!;
     if (g.spec.end.kind !== "score" || !g.state) return;
-    const { game, rival } = g.spec.end;
+    const { rival } = g.spec.end;
+    const game = g.spec.end.game(context(g.spec, g.state));
     const names = [...g.state.players, ...(rival && g.state.players.length === 1 ? [rival] : [])];
     this.replay = { gameId: game, names };
     location.hash = `#/new/${game}`;

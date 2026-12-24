@@ -161,9 +161,10 @@ async (page) => {
     await p.click('[data-go=next]');
     await settle(); await shot('65-pociag-koniec');
     await p.click('[data-testid=guide-score]');
-    await p.waitForFunction(() => location.hash === '#/new/ticket-to-ride');
+    await p.waitForFunction(() => location.hash === '#/new/ticket-to-ride-europe');
     await p.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Bartek'));
     check('kalkulator zna graczy', true);
+    await settle(); await shot('71-pociag-kalkulator');
 
     await p.goto('http://localhost:8765/#/guide/critter');
     await p.fill('[aria-label="Imię gracza 1"]', 'Ania');

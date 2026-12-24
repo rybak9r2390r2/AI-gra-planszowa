@@ -214,7 +214,7 @@ export const critterGuide: GuideSpec = {
   ],
   end: {
     kind: "score",
-    game: "critter-kitchen",
+    game: () => "critter-kitchen",
     rival: "McPiesald",
     title: "Kto ma najwięcej gwiazdek?",
     score: (c) => [

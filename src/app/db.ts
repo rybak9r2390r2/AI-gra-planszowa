@@ -8,7 +8,7 @@ import type { MatchRecord } from "./match.ts";
 const DB_NAME = "kalkulator-punktow";
 const DB_VERSION = 1;
 /** Podnieś, gdy zmieniają się szablony startowe: zaktualizuje rekordy pochodzące z pakietu. */
-export const STARTER_PACK_VERSION = 5;
+export const STARTER_PACK_VERSION = 6;
 
 export type Origin = "starter" | "user";
 export interface ManifestRecord {

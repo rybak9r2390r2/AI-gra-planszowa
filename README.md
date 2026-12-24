@@ -25,7 +25,7 @@ Przewodnik (co teraz zrobić, bez liczenia punktów):
 - [x] **Mycelia**: ekran `#/guide/mycelia`, wersja podstawowa i z rozszerzeniem, solo przeciw Gwidyonowi
 - [x] **Twierdza: Oblężenie Runedar**: ekran `#/guide/runedar`, przygotowanie, tura krok po kroku, liczniki przegranej, zasady w skrócie, wariant solo
 - [x] **Moje Pierwsze Zamki Burgundii**: ekran `#/guide/sandcastles`, trzy warianty, rundy z dwiema kostkami
-- [x] **Wsiąść do Pociągu**: ekran `#/guide/train`, mapa Ameryki Północnej albo Europy, ostatnie tury, przejście do kalkulatora
+- [x] **Wsiąść do Pociągu**: ekran `#/guide/train`, mapa Europy albo Ameryki Północnej, każda z własnym kalkulatorem, ostatnie tury, przejście do kalkulatora
 - [x] **Zwierzęce Rewolucje**: ekran `#/guide/critter`, 7 rund, zakupy lokacja po lokacji, solo przeciw McPiesaldowi, przejście do kalkulatora
 
 Czytanie kart telefonem (naklejki NFC):
@@ -38,7 +38,7 @@ Wymagania: Node >= 22.18 (uruchamia `.ts` bez flag) i TypeScript >= 5.7 (globaln
 
 | Komenda | Co robi |
 |---|---|
-| `npm test` | `node:test`: 316 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
+| `npm test` | `node:test`: 318 testów (silnik, silnik klocków flow, ekran Asystenta, szablony, logika partii, warstwa AI, QR, kompresja, scalanie, statystyki, parser głosowy, czytnik NFC, Przewodnik, IndexedDB, ikony PWA) |
 | `npm run icons` | generuje ikony PNG (180, 192, 512) do `public/` bez zależności |
 | `npm run typecheck` | 3 konfiguracje: aplikacja + testy, silnik i warstwa AI bez DOM, Service Worker |
 | `npm run build` | `tsc` → `dist/` (czyste moduły ES) + lista plików i hash wersji w `dist/sw.js` |
@@ -57,7 +57,7 @@ Jednorazowo w repozytorium: **Settings → Pages → Build and deployment → So
 | Warstwa | Pliki | Uwagi |
 |---|---|---|
 | Core Engine | `src/engine/*` | `calculateMatch`, `composeManifest`, `sanitizeManifest`. `tsconfig.engine.json` nie zna DOM ani Node. |
-| Szablony | `src/games/templates.ts` | 7 gier, 7 nakładek (w tym Kaskadia solo). |
+| Szablony | `src/games/templates.ts` | 8 gier, 7 nakładek (w tym Kaskadia solo). |
 | Logika partii | `src/app/match.ts`, `format.ts` | Bez DOM: tworzenie partii, niemutujące zmiany wpisów, rekord solo. Testowane w Node. |
 | Warstwa AI | `src/ai/*` | Kontrakt i katalog modułów, generatory promptów, parser brudnych odpowiedzi, klient Gemini (wstrzykiwany `fetch`), model szkicu. Bez DOM. |
 | Udostępnianie | `src/share/*` | Koder QR (ISO/IEC 18004, bez bibliotek), kompresja linku (`CompressionStream("deflate-raw")` + Base64URL), paczki .json i plan scalania. |

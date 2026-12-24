@@ -9,17 +9,17 @@ const done: GuideOption = { label: "Koniec tury", go: "next" };
 export const trainGuide: GuideSpec = {
   id: "train",
   title: "Wsiąść do Pociągu",
-  subtitle: "Ameryka Północna albo Europa",
+  subtitle: "Europa albo Ameryka Północna",
   theme: "train",
   players: { min: 2, max: 5 },
-  firstPlayerHint: "Wpiszcie się po kolei, w lewo. Zaczyna dowolna osoba, a na mapie Europy ta, która odwiedziła najwięcej jej państw.",
+  firstPlayerHint: "Wpiszcie się po kolei, w lewo. Zaczyna osoba, która odwiedziła najwięcej państw Europy, a na mapie Ameryki dowolna.",
   choice: {
     label: "Mapa",
     options: [
-      { value: 1, label: "Ameryka Płn.", hint: "wersja podstawowa" },
       { value: 2, label: "Europa", hint: "tunele i dworce" },
+      { value: 1, label: "Ameryka Płn.", hint: "wersja podstawowa" },
     ],
-    initial: 1,
+    initial: 2,
   },
   stages: [
     { id: "choose", label: "Wybór" },
@@ -115,12 +115,12 @@ export const trainGuide: GuideSpec = {
   ],
   end: {
     kind: "score",
-    game: "ticket-to-ride",
+    game: (c) => (europe(c) ? "ticket-to-ride-europe" : "ticket-to-ride"),
     button: "Kończą się wagoniki?",
     question: "Komuś zostały już ostatnie wagoniki?",
     lines: (c) => [`Gdy ktoś ma ich najwyżej ${few(c)}, każdy gra jeszcze 1 turę, także ta osoba.`],
     title: "Pokażcie bilety!",
     score: (c) => ["Udane bilety dodają punkty, nieudane je odejmują.", "Najdłuższa trasa: 10 punktów. Przy remisie dostają wszyscy.", ...(europe(c) ? ["Każdy niepostawiony dworzec: 4 punkty."] : [])],
-    note: (c) => (europe(c) ? "Kalkulator zna mapę Ameryki. Punkty za dworce wpisz w korektach ręcznych. Przy trasie z 8 pól wybierz 6 i dopisz tam jeszcze 6 punktów." : ""),
+    note: () => "",
   },
 };

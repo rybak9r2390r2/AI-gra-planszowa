@@ -8,8 +8,8 @@ const placeOf = (res: ReturnType<typeof calculateMatch>, pid: string) =>
   res.ranking.find((r) => r.player_id === pid)!.place;
 
 describe("pakiet startowy", () => {
-  it("ma 7 gier, a każdy szablon przechodzi sanitizeManifest bez ostrzeżeń i zmian", () => {
-    assert.equal(T.STARTER_GAMES.length, 7);
+  it("ma 8 gier, a każdy szablon przechodzi sanitizeManifest bez ostrzeżeń i zmian", () => {
+    assert.equal(T.STARTER_GAMES.length, 8);
     for (const g of T.STARTER_GAMES) {
       const { manifest, warnings } = sanitizeManifest(g);
       assert.deepEqual(warnings, [], g.meta.game_id);
@@ -230,6 +230,32 @@ describe("Gra 5: Wsiąść do Pociągu", () => {
   it("remis: więcej ukończonych biletów (5 vs 3) wygrywa", () => {
     const res = calculateMatch(stateOf(inputs), T.ticketToRide);
     assert.deepEqual(res.ranking.map((r) => [r.player_id, r.place]), [["b", 1], ["d", 2], ["a", 3]]);
+  });
+});
+
+describe("Wsiąść do Pociągu: Europa", () => {
+  it("trasa z 8 pól 21, dworce po 4, najwyżej 3", () => {
+    const res = calculateMatch(
+      stateOf({
+        a: { routes: [8, 6, 4, 3, 2, 1], tickets_done: [20, 5], tickets_failed: [8], stations: 2, longest_route: true },
+        b: { stations: 5 },
+        c: {},
+      }),
+      T.ticketToRideEurope,
+    );
+    // 50 za trasy + 25 - 8 + 8 + 10
+    assert.deepEqual(res.totals, { a: 85, b: 12, c: 0 });
+  });
+  it("remis: bilety, potem mniej postawionych dworców", () => {
+    const res = calculateMatch(
+      stateOf({
+        a: { tickets_done: [10], routes: [3], stations: 0 },
+        b: { tickets_done: [10], stations: 1 },
+        d: { tickets_done: [7, 7] },
+      }),
+      T.ticketToRideEurope,
+    );
+    assert.deepEqual(res.ranking.map((r) => r.player_id), ["d", "b", "a"]);
   });
 });
 

@@ -277,6 +277,38 @@ export const ticketToRide: GameManifest = {
   manual_bonus: MANUAL,
 };
 
+export const ticketToRideEurope: GameManifest = {
+  meta: meta("ticket-to-ride-europe", "Wsiąść do Pociągu: Europa", 2, 5, { original_title: "Ticket to Ride: Europe" }),
+  rules: {
+    win_condition: "highest",
+    tie_breakers: [
+      { id: "tickets_done", label: "Liczba ukończonych biletów", direction: "highest", source_row_id: "tickets_done", source_value: "input_count" },
+      { id: "stations", label: "Najmniej postawionych dworców", direction: "highest", source_row_id: "stations", source_value: "input" },
+      { id: "longest_route", label: "Europejski Ekspres", direction: "highest", source_row_id: "longest_route" },
+    ],
+  },
+  rows: [
+    {
+      id: "routes",
+      label: "Trasy na planszy",
+      hint: "Dotknij długość każdej ułożonej trasy.",
+      module: "tiered_table",
+      params: { mode: "multi_instance", table: { "1": 1, "2": 2, "3": 4, "4": 7, "6": 15, "8": 21 }, overflow_rule: "cap" },
+    },
+    addList("tickets_done", "Ukończone bilety", undefined, { sign: 1 }),
+    addList("tickets_failed", "Nieukończone bilety", "Wpisuj liczby dodatnie, aplikacja odejmie.", { sign: -1 }),
+    {
+      id: "stations",
+      label: "Dworce, które Ci zostały",
+      hint: "Od 0 do 3. Każdy niepostawiony dworzec to 4 punkty.",
+      module: "ratio_multiplier",
+      params: { per: 1, points: 4, rounding: "floor", max_points: 12 },
+    },
+    { id: "longest_route", label: "Europejski Ekspres (najdłuższa trasa)", module: "boolean_bonus", params: { points: 10, exclusive: false } },
+  ],
+  manual_bonus: MANUAL,
+};
+
 // ---------- Gra 6: Zwierzęce Rewolucje (+ Jadłowózki) ----------
 
 const FRIENDLY_TIE = { rewards: [1], min_threshold: 1, tie_rule: "full_each_keep_next", base_multiplier: 0 } as const;
@@ -398,6 +430,7 @@ export const STARTER_GAMES: GameManifest[] = [
   cascadia,
   azul,
   ticketToRide,
+  ticketToRideEurope,
   critterKitchen,
   sandcastles,
 ];
