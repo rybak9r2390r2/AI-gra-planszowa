@@ -171,14 +171,14 @@ export const wingspanGuide: GuideSpec = {
     w_pick: (c) => ({
       icon: "bird",
       title: "Wybierz 5 rzeczy",
-      lines: ["Obejrzyj 5 kart ptaków i 5 różnych żetonów jedzenia.", "Zostaw razem 5, na przykład 3 karty i 2 żetony. Resztę odłóż."],
+      lines: ["Do wyboru masz 5 kart ptaków i 5 różnych żetonów jedzenia.", "Weź razem 5, na przykład 3 karty i 2 żetony. Resztę odłóż."],
       note: oceania(c) ? "Do tego każdy dostaje 1 nektar." : "Każdy wybiera sam, nic nie musicie tu wpisywać.",
       options: [{ label: "Wybrane", go: "w_bonus" }],
     }),
     w_bonus: () => ({
       icon: "star",
       title: "Karta bonusowa",
-      lines: ["Obejrzyj 2 karty bonusowe i zostaw 1.", "Weź 8 kostek akcji w swoim kolorze."],
+      lines: ["Weź 2 karty bonusowe. Wybierz jedną, drugą odrzuć.", "Weź 8 kostek akcji w swoim kolorze."],
       options: [{ label: "Zaczynamy!", go: "turn" }],
     }),
     // ---------- tura ----------
@@ -333,7 +333,7 @@ export const wingspanGuide: GuideSpec = {
       patches: oceania(c) ? ["wingspan-exp-oceania"] : [],
       inputs: c.names.map((_, p) => ({ birds: birdsOf(c, p).map((b) => b.points), round_goals: goals(c, p) })),
     }),
-    title: "Zostało policzyć stół",
+    title: "Policzcie resztę punktów",
     score: (c) => ["Karty bonusowe.", "Jaja, jedzenie na kartach i karty wsunięte pod ptaki.", ...(oceania(c) ? ["Nektar przy każdym siedlisku."] : [])],
     note: () => "Punkty za ptaki i cele rund są już wpisane.",
   },

@@ -7,8 +7,8 @@ import type { FlowPatch, GameFlowSpec } from "../engine/flowTypes.ts";
 export const wingspanFlow: GameFlowSpec = {
   version: 1,
   variables: [
-    { id: "karty_start", label: "Zatrzymane karty ptaków", scope: "player", initial: 0, min: 0, max: 5 },
-    { id: "jedzenie_start", label: "Zatrzymane żetony pożywienia", scope: "player", initial: 0, min: 0, max: 5 },
+    { id: "karty_start", label: "Wybrane karty ptaków", scope: "player", initial: 0, min: 0, max: 5 },
+    { id: "jedzenie_start", label: "Wybrane żetony pożywienia", scope: "player", initial: 0, min: 0, max: 5 },
     { id: "jaja", label: "Jaja na kartach", scope: "player", initial: 0, min: 0, maps_to_score_row: "eggs" },
     { id: "pozywienie_na_kartach", label: "Pożywienie na kartach", scope: "player", initial: 0, min: 0, maps_to_score_row: "cached_food" },
     { id: "karty_podlozone", label: "Karty podłożone", scope: "player", initial: 0, min: 0, maps_to_score_row: "tucked_cards" },
@@ -18,13 +18,13 @@ export const wingspanFlow: GameFlowSpec = {
     { id: "rozdanie", label: "Każdy wybiera razem 5 rzeczy, np. 3 karty ptaków i 2 żetony pożywienia. Do wyboru ma 5 kart i 5 żetonów, po 1 z każdego rodzaju", kind: "checklist" },
     {
       id: "wybor_startowy",
-      label: "Ile kart i żetonów zatrzymujesz? Razem 5",
+      label: "Ile kart i żetonów bierzesz? Razem 5",
       kind: "sum_budget",
-      hint: "Za każdą zatrzymaną kartę ptaka oddajesz 1 żeton pożywienia.",
+      hint: "Za każdą wybraną kartę ptaka oddajesz 1 żeton pożywienia.",
       variable_ids: ["karty_start", "jedzenie_start"],
       target_sum: 5,
     },
-    { id: "bonus", label: "Każdy ogląda 2 karty bonusowe i zatrzymuje 1", kind: "checklist" },
+    { id: "bonus", label: "Każdy bierze 2 karty bonusowe, wybiera jedną, a drugą odrzuca", kind: "checklist" },
     { id: "tacka", label: "Wyłóż 3 karty na tackę i wrzuć kości do karmnika", kind: "checklist" },
   ],
   rounds: {

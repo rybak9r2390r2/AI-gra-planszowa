@@ -91,7 +91,7 @@ export const trainGuide: GuideSpec = {
       stage: "act",
       icon: "ticket",
       title: "Weź 3 bilety",
-      lines: ["Zostaw co najmniej 1. Możesz zostawić wszystkie.", "Niechciane odłóż na spód stosu."],
+      lines: ["Wybierz co najmniej 1. Możesz wziąć wszystkie.", "Niechciane odłóż na spód stosu."],
       note: "Niezrealizowany bilet odejmuje punkty na końcu gry.",
       options: [done],
     }),

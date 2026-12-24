@@ -71,9 +71,9 @@ async (page) => {
     await p.click('[data-testid=flow-next]');
     log.push(`karta 2: ${await card()} | ${await p.textContent('[data-testid=flow-progress]')}`);
     const sums = (n) => inGroup('.sum-player', n);
-    await tap(sums('Ania').locator('[aria-label="Zatrzymane karty ptaków: +1"]'), 3);
-    await tap(sums('Ania').locator('[aria-label="Zatrzymane żetony pożywienia: +1"]'), 2);
-    await tap(sums('Bob').locator('[aria-label="Zatrzymane karty ptaków: +1"]'), 5);
+    await tap(sums('Ania').locator('[aria-label="Wybrane karty ptaków: +1"]'), 3);
+    await tap(sums('Ania').locator('[aria-label="Wybrane żetony pożywienia: +1"]'), 2);
+    await tap(sums('Bob').locator('[aria-label="Wybrane karty ptaków: +1"]'), 5);
     log.push('sumy: ' + (await p.$$eval('[data-testid=sum-status]', (e) => e.map((x) => x.textContent).join(', '))));
     await p.click('[data-testid=flow-back]');
     log.push(`Wstecz → ${await card()}, odhaczone zostało: ${await p.getAttribute('[data-check="setup:rozdanie"]', 'aria-pressed')}`);

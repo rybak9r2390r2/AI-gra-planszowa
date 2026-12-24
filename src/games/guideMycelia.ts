@@ -151,7 +151,7 @@ export const myceliaGuide: GuideSpec = {
     { title: "Żuk", icon: "beetle", lines: ["Na polu musi być dokładnie tyle kropel, ile pokazuje karta. Ani więcej, ani mniej."] },
     { title: "Trzy grzybki", icon: "mushroom", when: (c) => !solo(c), lines: ["To bonus dla wszystkich oprócz Ciebie.", "Ty go nie dostajesz, ale nie możesz go też pominąć."] },
     { title: "Trzy grzybki", icon: "mushroom", when: solo, lines: ["To bonus dla Gwidyona.", "Zdejmowanie kropel: zdejmij tyle samo z jego planszy.", "Ruch kropli: odwróć jego żeton. Widać czerwony X? Zdejmij mu 1 kroplę.", "Liście: Gwidyon nic nie dostaje."] },
-    { title: "Usuwanie kart", icon: "axe", when: extra, lines: ["Karta przekreślona X: obejrzyj swoje odrzucone karty i odłóż 1 do pudełka. Nie musisz.", "Zagrana karta też już tam leży, więc może usunąć samą siebie."] },
+    { title: "Usuwanie kart", icon: "axe", when: extra, lines: ["Karta przekreślona X: możesz wybrać 1 ze swoich odrzuconych kart i odłożyć ją do pudełka.", "Zagrana karta też już tam leży, więc może usunąć samą siebie."] },
     { title: "Błyskawica", icon: "bolt", when: extra, lines: ["Działa tylko raz, od razu przy kupnie karty.", "Potem połóż kartę na stosie dobierania, jak zwykle.", "Dodatkowe pole świątyni: zdejmij kroplę z pola, na którym jest dokładnie 1, i połóż tam to pole. Działa jak zwykła świątynia."] },
     { title: "Akcje c, d, e", icon: "swap", when: extra, lines: ["Dostajesz je za karty z odpowiednim symbolem. Każda kosztuje 3 liście i działa raz na turę.", "c: przesuń kroplę o 1 pole. Była tam druga? Możesz przesunąć ją też, na to samo albo inne pole.", "d: zdejmij 1 kroplę z dowolnego pola.", "e: usuń z gry 1 swoją odrzuconą kartę."] },
   ],
