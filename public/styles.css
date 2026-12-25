@@ -387,10 +387,26 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .mode-select button[aria-pressed=true] b:before {content:"✓ ";color:#ffe59b}
 .mode-select button span {display:block;font-size:.88rem;line-height:1.35;margin-top:3px}
 .mode-select a {font-weight:650;font-size:.93rem}
-.mode-dialog {max-width:min(400px,94vw);padding:22px;border-radius:22px;color:#133b38;background:#fff9ed;border:0}
-.mode-dialog h2 {margin-top:0}
-.mode-dialog .btn {margin-top:8px}
-.mode-dialog::backdrop {background:#0d252bc9}
+.mode-dialog {
+  width:min(420px,calc(100vw - 28px)); max-width:none; max-height:calc(100dvh - 28px);
+  padding:clamp(18px,5vw,26px); border-radius:22px; border:1px solid #ffffff24;
+  color:#fff9ed; background:#17363a; box-shadow:0 20px 70px #041e2655;
+  --dialog-secondary:#295356; --dialog-text:#f6fff9; --dialog-border:#66928b;
+  --restart:#ffcbba; --copy:#d0e6df;
+}
+[data-theme="light"] .mode-dialog {
+  background:#fffbf2; color:#123b38; --dialog-secondary:#e4efea; --dialog-text:#143f39;
+  --dialog-border:#9fbfb3; --restart:#8d3424; --copy:#35544f;
+}
+.mode-dialog h2 {margin:0;font:700 1.48rem/1.2 Georgia,serif}
+.mode-dialog p {color:var(--copy);margin:12px 0 20px;line-height:1.55}
+.mode-dialog .btn {width:100%; min-height:50px; padding:10px 12px; font-size:1rem; font-weight:650; color:var(--dialog-text); background:var(--dialog-secondary); border:1px solid var(--dialog-border)}
+.mode-dialog .btn + .btn {margin-top:10px}
+.mode-dialog .btn.accent {background:#ffcf77;color:#122f31;border-color:transparent}
+.mode-dialog .btn.restart {color:var(--restart);background:transparent;border-color:transparent}
+.mode-dialog .btn:hover {text-decoration:underline;text-underline-offset:3px}
+.mode-dialog .btn:focus-visible {outline:3px solid var(--dialog-text);outline-offset:3px}
+.mode-dialog::backdrop {background:#091e25bf;backdrop-filter:blur(4px)}
 .tv-cubes {display:flex;align-items:center;justify-content:center;gap:8px;font-size:1.05rem}
 .tv-cubes i {width:14px;height:14px;background:#ffcf77;border-radius:3px}
 .tv-boards section.active header:after {content:"Tura";font-size:.84rem;font-weight:bold;background:#ffcf77;color:#173c36;padding:.25em .6em;border-radius:9px}

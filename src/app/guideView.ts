@@ -37,11 +37,11 @@ function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[
       top,
       spec.id==="wingspan" && app.ui.guide?.state ? h("button",{class:"g-chip",type:"button",onclick:()=>{
         const state=app.ui.guide!.state!;
-        const box=h("dialog",{class:"mode-dialog"},h("h2",null,state.pos.vars.basic?"Tylko instrukcja":"Asystent przy stole"),
-          h("p",null,"Telefon prowadzi turę. W asystencie wybierz Okno TV i przenieś je na drugi ekran tego samego urządzenia."),
+        const box=h("dialog",{class:"mode-dialog","aria-labelledby":"mode-title"},h("h2",{id:"mode-title"},state.pos.vars.basic?"Tylko instrukcja":"Asystent przy stole"),
+          h("p",null,state.pos.vars.basic?"Telefon podpowiada kolejne kroki i wskazuje, kto teraz gra.":"Po przygotowaniu gry wybierz „Okno TV”. Przenieś je na drugi ekran komputera, żeby wszyscy widzieli plansze."),
           h("button",{class:"btn accent wide",onclick:()=>box.close()},"Wróć do partii"),
-          h("a",{class:"btn wide",href:"#/companion",onclick:()=>box.close()},"Osobny dziennik PC"),
-          h("button",{class:"btn wide",onclick:()=>{
+          h("a",{class:"btn wide",href:"#/companion",onclick:()=>box.close()},"Otwórz dziennik PC"),
+          h("button",{class:"btn wide restart",onclick:()=>{
             if(!window.confirm("Zakończyć bieżącą partię przy stole i usunąć jej zapis?")) return;
             box.close(); app.newGuide();
           }},"Nowa partia i wybór trybu"));
