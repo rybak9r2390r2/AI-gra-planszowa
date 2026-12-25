@@ -377,6 +377,10 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
   .g-body:has(.g-dots):not(:has(.g-topics, .long, .g-team)) { padding-top: 112px; }
 }
 
+.flow-checks { display:grid; gap:6px; }
+.flow-checks .btn { text-align:left; white-space:normal; min-height:44px; }
+.flow-checks .btn[aria-pressed=true] { background:#dbefdf; color:#184934; border-color:#518366; }
+
 /* Dziennik partii na komputerze */
 .cp { margin: 0 auto; max-width: 560px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; padding: 18px 16px 70px; font: 16px/1.45 system-ui,sans-serif; color: #193937; background: #f7f6ed; min-height: 100dvh; align-content:start; color-scheme:light; }
 .cp * { box-sizing:border-box; }

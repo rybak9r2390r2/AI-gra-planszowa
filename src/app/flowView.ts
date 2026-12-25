@@ -380,7 +380,14 @@ function actionCard(app: App, spec: GameFlowSpec, s: FlowState, voice: VoiceActi
   return [
     h("h2", { "data-testid": "last-action" }, h("span", { class: "muted" }, `${card.playerName}: `), card.label),
     learning && action.steps.length ? h("ol", { class: "steps" }, action.steps.map((st) => h("li", null, st))) : null,
-    card.triggers.length ? h("ul", { class: "triggers" }, card.triggers.map((t) => h("li", null, "💡 ", t))) : null,
+    card.triggers.length ? h("div", { class: "flow-checks" },
+      h("small", { role: "status" }, "Sprawdzone · " + (s.last_action?.checked?.length ?? 0) + " / " + card.triggers.length),
+      card.triggers.map((text, index) => {
+        const checked = !!s.last_action?.checked?.includes(index);
+        return makeBtn(voice, (checked ? "✓ " : "○ ") + text,
+          () => app.flowEvent({ type: "CHECK_TRIGGER", index, checked: !checked }),
+          { aliases: [text], attrs: { "aria-pressed": String(checked) } });
+      })) : null,
     card.quick.length
       ? h(
           "div",

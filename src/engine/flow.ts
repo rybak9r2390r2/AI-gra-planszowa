@@ -222,6 +222,18 @@ export function applyFlowEvent(spec: GameFlowSpec, state: FlowState, event: Reco
       }
       break;
     }
+    case "CHECK_TRIGGER": {
+      const action = s.last_action;
+      if (!action || (s.phase !== "playing" && s.phase !== "round_end"))
+        return reject("wrong_phase", "Wybierz akcję.");
+      if (!Number.isInteger(event.index) || event.index < 0 || event.index >= action.triggers.length || typeof event.checked !== "boolean")
+        return reject("unknown_action", "Nieznane przypomnienie.");
+      const checked = new Set(action.checked);
+      if (event.checked) checked.add(event.index);
+      else checked.delete(event.index);
+      action.checked = [...checked];
+      break;
+    }
     case "ADJUST_VAR": {
       if (!ACTIVE.includes(s.phase)) reject("wrong_phase", "Gra jest zakończona.");
       const def = findVar(spec, event.varId);

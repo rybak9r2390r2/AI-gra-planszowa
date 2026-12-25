@@ -479,3 +479,30 @@ describe("zgodność wsteczna", () => {
     assert.ok(broken.warnings.some((w) => /Asystenta/.test(w)));
   });
 });
+
+for (const game of [T.wingspanBase, T.azul]) {
+  it(game.meta.game_id + " · sprawdzanie przypomnień, odtworzenie i cofanie bez dodatkowej tury", () => {
+    const g = session(game, []);
+    const wing = game === T.wingspanBase;
+    const actionId = wing ? "zagraj_ptaka" : "wez_kafelki";
+    const check = { type: "CHECK_TRIGGER", index: 0, checked: true } as const;
+    g.fail(check, "wrong_phase");
+    if (wing) for (const playerId of [ALA, BOB])
+      g.send({ type: "ADJUST_VAR", varId: "karty_start", delta: 5, playerId });
+    g.send({ type: "COMPLETE_SETUP", firstPlayerId: ALA });
+    const before = g.send({ type: "PERFORM_ACTION", actionId });
+    g.fail({ ...check, index: 99 }, "unknown_action");
+    g.send(check);
+    assert.deepEqual(g.state.last_action?.checked, [0]);
+    assert.equal(before.last_action?.checked, undefined);
+    assert.equal(g.state.turn, before.turn);
+    assert.deepEqual(g.state.budgets, before.budgets);
+    assert.deepEqual(M.flowStateOf(g.rec)!.state, g.state);
+    g.send({ ...check, checked: false });
+    assert.deepEqual(g.state.last_action?.checked, []);
+    g.send({ type: "UNDO" });
+    assert.deepEqual(g.state.last_action?.checked, [0]);
+    g.send({ type: "PERFORM_ACTION", actionId });
+    assert.equal(g.state.last_action?.checked, undefined);
+  });
+}

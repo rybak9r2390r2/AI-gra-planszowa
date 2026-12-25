@@ -1,0 +1,20 @@
+# Rozwój asystenta przy stole
+
+Kolejne iteracje prowadzimy podczas rozmów z użytkownikiem. Celem jest dodawanie gier z opisu zasad i pomoc, która nie spowalnia graczy.
+
+## Jak wybierać zmianę
+
+1. Zacznij od konkretnej sytuacji przy stole. Pierwszeństwo mają zgubione aktywacje, błędna punktacja i zbędne przepisywanie danych.
+2. Zapisz oczekiwany przebieg, liczbę ruchów i wynik. Sprawdź bieżące zachowanie.
+3. Zaimplementuj małą zmianę. Reguły konkretnej gry trzymaj w jej module lub danych. Wspólne zachowania sprawdź w dwóch różnych grach.
+4. Sprawdź cofanie, odtworzenie i starsze zapisy. Uruchom npm run typecheck i npm test. Przy zmianach w interfejsie przejdź zmieniony scenariusz i zanotuj, co wymaga testu przy stole.
+5. Zapisz wynik i wybierz następne wąskie gardło. Nie wprowadzaj obowiązkowego potwierdzenia, jeśli gracz może bezpiecznie pominąć krok.
+
+## Pierwsze sprawdzenie
+
+- Wspólny asystent. Na Skrzydłach i Azul używają listy przypomnień zapisanej w definicji akcji. Gracz może zaznaczyć sprawdzone pozycje i je cofnąć. Nowa akcja ma własną listę. Testy silnika obejmują zapis, cofnięcie i budżet. Do sprawdzenia przy stole pozostaje wygoda przycisków.
+- Moja partia. Opcjonalny bonus Miłośnik ptaszków liczy ptaki poniżej 4 punktów na planszy. Test czterech kart o wartościach 1, 1, 3 i 5 daje 3 kwalifikujące się ptaki. Progi punktów sprawdzone dla 5 i 7 kart. Test HTML obejmuje włączenie i cofnięcie.
+
+## Następny eksperyment
+
+Przenieść liczenie postępu celu do definicji danych. Sprawdzić dwa różne cele, zmianę stanu i cofanie. Następnie dodać małą grę testową z opisu bez zmiany kodu widoku i odnotować, których zasad nie można jeszcze wyrazić.

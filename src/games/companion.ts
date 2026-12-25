@@ -10,6 +10,7 @@ export type Phase = "turn" | "action" | "between" | "round" | "final" | "end";
 export interface State {
   deck?: Deck;
   hand?: Bird[];
+  smallBirdBonus?: boolean;
   nectar?: number;
   spent?: Partial<Record<Home,number>>;
   supplies?: Partial<Record<Food,number>>;
@@ -26,7 +27,7 @@ export const row = (s: State, home: Home) => s.birds.filter(b => b.home === home
 export function scores(s: State) {
   const sum = (key: "points" | "eggs" | "food" | "tucked") => s.birds.reduce((a,b) => a+b[key],0);
   return { Ptaki: sum("points"), Jaja: sum("eggs"), Zapasy: sum("food"), Wsunięte: sum("tucked"),
-    Cele: s.goals.reduce((a,b) => a+b,0), Bonusy: s.bonus, Inne: s.extra };
+    Cele: s.goals.reduce((a,b) => a+b,0), Bonusy: s.bonus + (s.smallBirdBonus ? smallBirds(s).points : 0), Inne: s.extra };
 }
 export const total = (s: State) => Object.values(scores(s)).reduce((a,b) => a+b,0);
 function enter(s: State, phase: Phase, power: Power, home?: Home): State {
@@ -135,4 +136,9 @@ export function placeBird(s:State,b:Bird,index?:number,payment?:{food:Food[],egg
   if(row(next,extra).length>=5) throw Error("Brak miejsca");
   return {...next,birds:[...next.birds,b],queue:reminders(b.power==="white"?[next.birds.length]:[]),
     log:[...next.log,"R"+s.round+" · "+b.name+" (moc Strzyżyka)"]};
+}
+
+export function smallBirds(s:State) {
+  const count=s.birds.filter(b=>b.points<4).length;
+  return {count,points:count>=7?6:count>=5?3:0,next:count>=7?null:count>=5?7:5};
 }

@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { advance, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { advance, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -195,7 +195,7 @@ export function companionView(standalone=false) {
       input,report,
       ...(s.round===1?[h("details",null,h("summary",null,"Porównaj ze zrzutem · 12 pkt"),note("Na PC · ptaki 9, jaja 0, wsunięte 1, nektar 2. Sprawdź wybranego gracza przed zmianą punktów."),button("Sprawdź różnicę z 12 pkt",()=>compare(12)))]:[]), ...Object.entries(scores(s)).slice(0,4).map(([k,v])=>line(h("strong",null,k),h("b",null,v))),
       ...s.goals.map((v,i)=>counter("Cel rundy "+(i+1),v,n=>change({goals:s.goals.map((x,j)=>i===j?n:x)}))),
-      counter("Bonusy",s.bonus,n=>change({bonus:n})),counter("Inne, np. nektar",s.extra,n=>change({extra:n})),button("Wróć do planszy",draw,"on"));
+      ...(s.smallBirdBonus?[note("Miłośnik ptaszków · "+smallBirds(s).points+" pkt wliczone automatycznie.")]:[]),counter(s.smallBirdBonus?"Pozostałe bonusy":"Bonusy",s.bonus,n=>change({bonus:n})),counter("Inne, np. nektar",s.extra,n=>change({extra:n})),button("Wróć do planszy",draw,"on"));
   }
   function draw() {
     const s=current();
@@ -267,6 +267,18 @@ export function companionView(standalone=false) {
       else parts.push(stock);
       if(s.phase==="round" && s.nectar) parts.push(note("Po zakończeniu rundy niewydany nektar zniknie."));
     }
+    const bonus=smallBirds(s);
+    if(s.smallBirdBonus){
+      const progress=h("progress",{max:7,value:Math.min(7,bonus.count),"aria-label":"Ptaki warte mniej niż 4 punkty"});
+      progress.style.width="100%";
+      parts.push(h("section",null,h("strong",null,"Miłośnik ptaszków · "+bonus.points+" pkt"),progress,
+        note("Ptaki poniżej 4 pkt · "+bonus.count+(bonus.next?" · Do "+(bonus.next===5?3:6)+" pkt brakuje "+(bonus.next-bonus.count):" · Cel osiągnięty")),
+        h("details",null,h("summary",null,"Pokaż ptaki i ustawienia"),
+          note(s.birds.filter(b=>b.points<4).map(b=>b.name).join(", ")||"Brak pasujących ptaków"),
+          button("Wyłącz automatyczny bonus",()=>commit({...s,smallBirdBonus:false})))));
+    } else parts.push(h("details",null,h("summary",null,"Karta bonusowa"),
+      note("Miłośnik ptaszków · 5–6 ptaków poniżej 4 pkt daje 3 pkt, od 7 ptaków dostajesz 6 pkt. Jeśli liczysz ten bonus ręcznie, odejmij go przed włączeniem."),
+      button("Włącz Miłośnika ptaszków",()=>commit({...s,smallBirdBonus:true}))));
     if(!drawing && s.phase!=="end") parts.push(handPanel(s));
     parts.push(title("Moja plansza"),note(s.birds.length?"Dotknij ptaka, żeby wpisać jaja, zapasy i wsunięte karty.":"Tu pojawią się zagrane ptaki."));
     for(const home of B.IDS) {

@@ -119,6 +119,7 @@ export interface FlowPatch {
 export type FlowEvent =
   | { type: "COMPLETE_SETUP"; firstPlayerId?: string }
   | { type: "PERFORM_ACTION"; actionId: string; playerId?: string }
+  | { type: "CHECK_TRIGGER"; index: number; checked: boolean }
   | { type: "ADJUST_VAR"; varId: string; delta: number; playerId?: string }
   | { type: "ADJUST_BUDGET"; delta: number; playerId: string }
   | { type: "END_TURN" }
@@ -149,6 +150,7 @@ export type FlowPhase =
   | "finished";
 
 export interface FlowLastAction {
+  checked?: number[];
   playerId: string;
   actionId: string;
   /** Przypomnienia akcji (do pokazania po jej wykonaniu). */
