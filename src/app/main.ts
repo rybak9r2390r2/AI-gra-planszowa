@@ -31,6 +31,7 @@ import { flowView } from "./flowView.ts";
 import type { VoiceAction } from "./flowView.ts";
 import { emptyLog, logFailure, logRead, scanNfc } from "./nfc.ts";
 import type { NfcLog, NfcProblem } from "./nfc.ts";
+import { companionView } from "./companionView.ts";
 import { nfcView } from "./nfcView.ts";
 import { findGuide } from "../games/guides.ts";
 import type { GuideSpec } from "../games/guideTypes.ts";
@@ -49,6 +50,7 @@ type Route =
   | { name: "import-data" }
   | { name: "incoming"; payload: string }
   | { name: "stats" }
+  | { name: "companion" }
   | { name: "nfc" }
   | { name: "guide"; guideId: string }
   | { name: "setup"; gameId: string }
@@ -214,6 +216,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === "share" && parts[1]) return { name: "share", gameId: parts[1] };
   if (parts[0] === "import-data") return { name: "import-data" };
   if (parts[0] === "stats") return { name: "stats" };
+  if (parts[0] === "companion") return { name: "companion" };
   if (parts[0] === "nfc") return { name: "nfc" };
   if (parts[0] === "guide" && parts[1]) return { name: "guide", guideId: parts[1] };
   if (parts[0] === "edit" && (parts[1] === "game" || parts[1] === "patch") && parts[2]) return { name: "edit", kind: parts[1], id: parts[2] };
@@ -313,7 +316,7 @@ export class App {
         await this.saving;
         const state = restoreGuide(spec, await this.db.getGuide(spec.id));
         this.ui.guide = { spec, state, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null, peek: null };
-      } else if (route.name !== "nfc") {
+      } else if (route.name !== "nfc" && route.name !== "companion") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
           location.hash = "#/";
@@ -437,6 +440,9 @@ export class App {
         break;
       case "stats":
         view = statsView(this);
+        break;
+      case "companion":
+        view = companionView();
         break;
       case "nfc":
         view = nfcView(this);

@@ -376,3 +376,31 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
   .guide:has(.g-dots):not(:has(.g-topics, .long, .g-team)) > .g-scene { height: 320px; }
   .g-body:has(.g-dots):not(:has(.g-topics, .long, .g-team)) { padding-top: 112px; }
 }
+
+/* Dziennik partii na komputerze */
+.cp { margin: 0 auto; max-width: 560px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; padding: 18px 16px 70px; font: 16px/1.45 system-ui,sans-serif; color: #193937; background: #f7f6ed; min-height: 100dvh; align-content:start; color-scheme:light; }
+.cp * { box-sizing:border-box; }
+.cp .cp-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:space-between; }
+.cp .cp-line strong { margin-right:auto; font-size:.94rem; }
+.cp .cp-line b { min-width:24px; text-align:center; }
+.cp .cp-line:first-child { padding-bottom:14px; border-bottom:1px solid #c6d6c9; }
+.cp a,.cp summary { cursor:pointer; font-weight:650; color:#245949; text-decoration:none; }
+.cp small { font-size:.74rem; font-weight:750; letter-spacing:.09em; text-transform:uppercase; color:#467369; }
+.cp h2 { font: bold 1.65rem/1.15 Georgia,serif; margin:5px 0; overflow-wrap:anywhere; }
+.cp p { margin:0; color:#455e59; font-size:.95rem; overflow-wrap:anywhere; }
+.cp p:empty { display:none; }
+.cp input,.cp button { font:inherit; border:1px solid #ccdad0; border-radius:14px; color:inherit; min-height:46px; background:white; padding:10px 13px; }
+.cp input { width:100%; }
+.cp button { cursor:pointer; font-size:.95rem; font-weight:650; min-width:44px; overflow-wrap:anywhere; }
+.cp button:disabled { opacity:.42; cursor:default; }
+.cp button:focus-visible,.cp input:focus-visible { outline:3px solid #b36120; }
+.cp button:hover:not(:disabled) { box-shadow:inset 0 0 0 2px #367262; }
+.cp button:active:not(:disabled) { transform:translateY(1px); }
+.cp button.on { background:#164c40; color:white; border-color:#164c40; }
+.cp button.las,.cp button.laka,.cp button.woda { text-align:left; font-size:1.04rem; padding:19px 14px; border:0; border-left:6px solid; }
+.cp button.las { background:#dcebd8; border-color:#498052; }
+.cp button.laka { background:#f6e8bc; border-color:#c6912b; }
+.cp button.woda { background:#d4e9ef; border-color:#41829a; }
+.cp section { display:grid; gap:9px; background:#e9efe5; border-radius:18px; padding:14px; margin:0; }
+.cp details { padding:10px; }
+.cp details p { padding-top:6px; }

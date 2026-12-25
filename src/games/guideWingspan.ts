@@ -338,3 +338,6 @@ export const wingspanGuide: GuideSpec = {
     note: () => "Punkty za ptaki i cele rund są już wpisane.",
   },
 };
+
+// Wspólne dane planszy dla przewodnika i dziennika gracza.
+export const companionBoard = { HOMES, IDS, POWERS, EGGS, ROUNDS, BASE, OCEANIA };

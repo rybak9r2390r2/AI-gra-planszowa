@@ -60,6 +60,7 @@ export function homeView(app: App): HTMLElement {
       null,
       h("h2", null, "Zagraj z przewodnikiem"),
       h("div", { class: "g-tiles" }, GUIDES.map(guideTile)),
+      h("a", { class: "setting", href: "#/companion" }, h("b", null, "Na Skrzydłach · gram na komputerze"), "Moja partia →"),
     ),
     h(
       "section",

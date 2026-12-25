@@ -1,0 +1,48 @@
+import { companionBoard as B } from "./guideWingspan.ts";
+import { reminders, resolveNext } from "../engine/reminders.ts";
+import type { Reminder } from "../engine/reminders.ts";
+
+export type Home = typeof B.IDS[number];
+export type Power = typeof B.POWERS[number]["id"];
+export type Bird = { home: Home; name: string; power: Power; points: number; eggs: number; food: number; tucked: number };
+export type Phase = "turn" | "action" | "between" | "round" | "final" | "end";
+export interface State {
+  ocean: boolean; round: number; left: number; birds: Bird[]; phase: Phase;
+  queue: Reminder[]; goals: number[]; bonus: number; extra: number; log: string[];
+}
+export function start(ocean = true, round = 1, left = B.ROUNDS[round-1]): State {
+  if (!Number.isInteger(round) || round < 1 || round > 4 || !Number.isInteger(left) || left < 1 || left > B.ROUNDS[round-1]) throw Error("Sprawdź numer rundy i liczbę ruchów");
+  return { ocean, round, left, birds: [], phase: "turn", queue: [], goals: [0,0,0,0], bonus: 0, extra: 0, log: [] };
+}
+export const row = (s: State, home: Home) => s.birds.filter(b => b.home === home);
+export function scores(s: State) {
+  const sum = (key: "points" | "eggs" | "food" | "tucked") => s.birds.reduce((a,b) => a+b[key],0);
+  return { Ptaki: sum("points"), Jaja: sum("eggs"), Zapasy: sum("food"), Wsunięte: sum("tucked"),
+    Cele: s.goals.reduce((a,b) => a+b,0), Bonusy: s.bonus, Inne: s.extra };
+}
+export const total = (s: State) => Object.values(scores(s)).reduce((a,b) => a+b,0);
+function enter(s: State, phase: Phase, power: Power, home?: Home): State {
+  const ids = s.birds.flatMap((b,i) => b.power === power && (!home || b.home === home) ? [i] : []);
+  return { ...s, phase, queue: reminders(home ? ids.reverse() : ids) };
+}
+export function play(s: State, action: Home | Bird): State {
+  if (s.phase !== "turn") throw Error("Dokończ ruch");
+  const next = { ...s, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
+  if (typeof action === "string") return enter(next,"action","brown",action);
+  if (row(s,action.home).length >= 5) throw Error("Brak miejsca");
+  return { ...next, phase: "action", birds: [...s.birds, action], queue: reminders(action.power === "white" ? [s.birds.length] : []) };
+}
+export function advance(s: State): State {
+  if (s.queue.some(x => x.status === "pending") && s.phase !== "between") throw Error("Pozostały moce");
+  switch(s.phase) {
+    case "action": return enter(s,"between","pink");
+    case "between": return s.left ? { ...s, phase:"turn", queue:[] } : enter(s,"round","teal");
+    case "round": return s.round === 4 ? enter(s,"final","yellow") :
+      { ...s, phase:"turn", round:s.round+1, left:B.ROUNDS[s.round], queue:[] };
+    case "final": return { ...s, phase:"end", queue:[] };
+    default: throw Error("Wybierz akcję");
+  }
+}
+export function resolve(s: State, used: boolean): State {
+  return { ...s, queue: resolveNext(s.queue, used ? "done" : "skip") };
+}

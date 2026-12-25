@@ -1,0 +1,39 @@
+import { it } from "node:test";
+import assert from "node:assert/strict";
+import { start, advance, play, resolve, total } from "../src/games/companion.ts";
+import type { Bird, State } from "../src/games/companion.ts";
+const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
+it("26 własnych ruchów bez wpisywania akcji botów",()=>{
+  let s=start();
+  for(let n=0;n<26;n++){
+    s=advance(advance(play(s,"las")));
+    if(s.phase==="round") s=advance(s);
+  }
+  assert.equal(s.phase,"final");
+  assert.equal(advance(s).phase,"end");
+  assert.throws(()=>play(s,"las"));
+});
+it("Start w trakcie gry i wznowienie między mocami",()=>{
+  const s={...start(true,3,2),birds:[bird,{...bird,power:"pink" as const},bird]};
+  const a=play(s,"las");
+  assert.deepEqual(a.queue.map(q=>q.target),[2,0]);
+  assert.throws(()=>advance(a));
+  const resumed:State=JSON.parse(JSON.stringify(resolve(a,true)));
+  const between=advance(resolve(resumed,false));
+  assert.equal(between.queue[0].target,1);
+  assert.equal(advance(between).left,1);
+  assert.equal(s.left,2);
+  assert.equal(total({...s,bonus:3,extra:1,goals:[1,2,0,0]}),25);
+});
+it("Moce po zagraniu, końcu rundy i gry nie mieszają się",()=>{
+  const s:State={...start(false,4,1),birds:[{...bird,power:"yellow"},{...bird,power:"teal"}]};
+  const a=play(s,{...bird,power:"white"});
+  assert.equal(a.queue[0].target,2);
+  const r=advance(advance(resolve(a,true)));
+  assert.equal(r.queue[0].target,1);
+  assert.equal(advance(resolve(r,false)).queue[0].target,0);
+});
+it("Nieprawidłowy start i pełny rząd",()=>{
+  assert.throws(()=>start(true,4,8));
+  assert.throws(()=>play({...start(),birds:Array(5).fill(bird)},bird));
+});
