@@ -22,3 +22,9 @@ Przenieść liczenie postępu celu do definicji danych. Sprawdzić dwa różne c
 ## Druga iteracja
 
 Wspólne obliczenie progów działa dla Miłośnika ptaszków i dań w Zwierzęcych Rewolucjach. Zmiana wartości w kalkulatorze przelicza gwiazdki bez zapisu do arkusza. Testy obejmują granice progów, korektę w dół, interfejs kalkulatora i lokalny scenariusz pierwszej rundy. Kolejny krok to mała gra testowa z opisu oraz sprawdzenie, czy dołączenie jej wymaga zmian w widoku.
+
+## Trzecia iteracja
+
+Łowcy iskier to gra dla 2–4 osób z jedną kością. Plik examples/lowcy-iskier.json można wczytać przez ekran importu. Wybierz grę i „Zagraj z Asystentem”. Dane opisują przygotowanie, akcje, rotację, punktację i zakończenie. Widok oraz silnik pozostały bez zmian.
+
+Testy przechodzą od parsera importu przez przyciski kontrolera, cofnięcie i odtworzenie aż do podium. Obejmują remis, rzut bez punktów i zmianę rozpoczynającego. To test logiki, bez fizycznej rozgrywki. Wykryte utrudnienie to dodatkowe potwierdzanie stałej nagrody i możliwość naliczenia jej dwukrotnie. Następna iteracja powinna sprawdzić opcjonalny automatyczny efekt akcji oraz cofanie go razem z ruchem bez zmiany zachowania starszych gier.
