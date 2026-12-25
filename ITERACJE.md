@@ -48,3 +48,7 @@ W quick_deltas pole automatic ustawione na true włącza dodatnią nagrodę w ty
 Z katalogu projektu z zainstalowanym esbuild uruchom node scripts/build-table.mjs, potem node scripts/stol.mjs. Na Windows można też użyć Start-stolu.cmd po zbudowaniu HTML. Do dystrybucji spakuj HTML, stol.mjs, Start-stolu.cmd i Instrukcja-WiFi.txt razem. Bez serwera pozostaje dostępne dotychczasowe okno TV.
 
 Test dwóch stron przez HTTP na 127.0.0.1 objął start z adresu parowania, zagranie, zmianę gracza, cofnięcie, brak uprawnień zapisu dla widoku TV, utratę połączenia i powrót. Do sprawdzenia na urządzeniach pozostają fizyczny skan QR, zapora i przeglądarka telewizora. Jeden telefon sterujący, jedna sesja serwera. Korzystaj wyłącznie w zaufanej sieci.
+
+## Aktywacje na TV
+
+TV wyróżnia wybrane siedlisko, numeruje brązowe moce w kolejności działania i przypomina pozostałym graczom o różowych mocach. Na początku tury pilot udostępnia rozwijane plansze do korekty. Test sprawdza kolejność, zmianę gracza i brak poleceń sterujących w danych TV.

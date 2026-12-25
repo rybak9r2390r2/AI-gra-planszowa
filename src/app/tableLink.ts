@@ -1,10 +1,32 @@
+import * as G from "./guide.ts";
+import type {GuideSpec} from "../games/guideTypes.ts";
 import { h } from "./dom.ts";
 import { encodeQr, qrToSvg } from "../share/qr.ts";
 import type { GuideOption } from "../games/guideTypes.ts";
 
 export interface PublicBoard {
   title:string; heading:string; step:string; left:number|null; now:number|null; note:string;
+  activeTone?:string; reaction?:string;
   players:{name:string;points:number;rows:Omit<GuideOption,"go">[]}[];
+}
+
+export function publicBoard(spec:GuideSpec,s:G.GuideState):PublicBoard {
+  if(!spec.team || s.pos.vars.basic) throw new Error("Brak wspólnej planszy");
+  const c=G.context(spec,s);
+  const step=s.end?null:G.currentStep(spec,s);
+  const now=step?.stage && !step.everyone && step.stage!=="round"?c.player:null;
+  const activeTone=now!==null && step?.row ? s.pos.step : undefined;
+  return {
+    activeTone, reaction:activeTone ? step?.alert : undefined,
+    title:spec.title+" · Runda "+Math.min(c.round+(step?.stage==="round" && s.pos.step!=="fresh"?0:1),4)+" / 4",
+    heading:s.end?"Punktacja":now===null?"Wszyscy":s.players[now],
+    step:step?.title??"Koniec gry",now,left:now===null?null:c.left,note:spec.team.note,
+    players:s.players.map((name,p)=>({name,points:spec.team!.points(c,p),
+      rows:spec.team!.board(c,p).map(({label,sub,tone,icon,slots})=>({label,sub,tone,icon,
+        slots:(p===now && activeTone && tone===activeTone ? step?.row : slots)?.map(({kind,icon,label,extra,power,order,name})=>({kind,icon,label,extra,power,order,name}))
+      }))
+    }))
+  };
 }
 const mode=()=>typeof document==="undefined"?undefined:document.querySelector<HTMLMetaElement>('meta[name="table-mode"]')?.content;
 export const isPilot=()=>mode()==="pilot";

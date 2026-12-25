@@ -444,6 +444,13 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .tv-warning {position:fixed;bottom:1rem;left:1rem;background:#ffe4af;color:#392910;padding:12px;border-radius:10px;font-weight:700}
 @media(max-width:650px){.pair-table {flex-direction:column}.pair-table .pair-qr {width:min(70vw,38vh)}}
 
+.pilot-boards summary {padding:12px;cursor:pointer;text-align:center;color:#fff;background:#26474b;border-radius:14px;font-weight:700}
+.pilot-boards[open] summary {margin-bottom:8px}
+.tv-boards .g-panel.acting {outline:3px solid #ffd16e;outline-offset:2px;position:relative;z-index:1}
+.tv-screen footer strong,.tv-reaction {font-size:clamp(16px,1.42vw,30px);color:#ffe09b}
+.tv-reaction {display:inline-block;color:#ffc9df;margin-inline:1em}
+.tv-screen .acting .g-slot em {font-size:clamp(15px,1.1vw,22px);width:1.55em;height:1.55em;background:#613910}
+
 /* Biblioteka i przewodniki */
 body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#264147; --text:#f4f3e9; --muted:#aec4c4; --accent:#ffcf77; --accent-text:#183536; }
 [data-theme=light] body:has(.lobby),body[data-theme=light]:has(.lobby),[data-theme=light] body:has(.flow),body[data-theme=light]:has(.flow) { --bg:#f4f5ef; --surface:#fff; --surface2:#e5ede9; --text:#153938; --muted:#536965; --accent:#18665b; --accent-text:white; }

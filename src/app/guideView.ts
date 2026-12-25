@@ -1,4 +1,4 @@
-import { isPilot, pilotStatus, publish, type PublicBoard } from "./tableLink.ts";
+import { publicBoard, isPilot, pilotStatus, publish, type PublicBoard } from "./tableLink.ts";
 // Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
 import type { GuideOption, GuideSlot, GuideSpec, GuideStep } from "../games/guideTypes.ts";
 import * as G from "./guide.ts";
@@ -251,6 +251,8 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(remote?{...o,slots:undefined}:o, run))))
           : stepCard(step, s.pos.step, run),
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
+        remote && s.pos.step===spec.turnStart ? h("details",{class:"pilot-boards"},
+          h("summary",null,"Plansze graczy i korekta"),teamBar(app,spec,s,player)) : null,
         status.length ? h("ul", { class: `g-status n${status.length}`, "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
       ],
       [
@@ -407,28 +409,24 @@ export function closeTable(){
 }
 function updateTable(spec:GuideSpec,s:GuideState){
   if(!spec.team) return;
-  const c=G.context(spec,s);
-  const step=s.end?null:G.currentStep(spec,s);
-  const now=step?.stage && !step.everyone && step.stage!=="round"?c.player:null;
-  const board:PublicBoard={
-    title:spec.title+" · Runda "+Math.min(c.round+(step?.stage==="round" && s.pos.step!=="fresh"?0:1),4)+" / 4",
-    heading:s.end?"Punktacja":now===null?"Wszyscy":s.players[now],
-    step:step?.title??"Koniec gry",now,left:now===null?null:c.left,note:spec.team.note,
-    players:s.players.map((name,p)=>({name,points:spec.team!.points(c,p),
-      rows:spec.team!.board(c,p).map(({label,sub,tone,icon,slots})=>({label,sub,tone,icon,
-        slots:slots?.map(({kind,icon,label,extra,power,order,name})=>({kind,icon,label,extra,power,order,name}))
-      }))
-    }))
-  };
+  const board=publicBoard(spec,s);
   if(isPilot()){publish(board);return;}
   if(!tv || tv.closed)return;
   try { if(tv.location.href!=="about:blank"){tv=null;return;} tv.document.body.replaceChildren(renderTable(board)); } catch { tv=null; }
 }
 
 export function renderTable(board:PublicBoard){
+  const active=board.now!==null && board.activeTone
+    ? board.players[board.now]?.rows.find(row=>row.tone===board.activeTone) : undefined;
+  const sequence=active?.slots?.flatMap((slot,i)=>slot.order ? [{order:slot.order,field:i+1}] : [])
+    .sort((a,b)=>a.order-b.order).map(x=>x.field) ?? [];
   const cards=board.players.map(({name,points,rows},p)=>h("section",{class:p===board.now?"active":""},
     h("header",null,avatar(name,p),h("b",null,name),h("strong",null,points+" pkt")),
-    rows.map(o=>panel(o,()=>{}))));
+    rows.map(o=>{
+      const row=panel(o,()=>{});
+      if(o===active) row.classList.add("acting");
+      return row;
+    })));
   const track=board.left===null?null:h("div",{class:"tv-cubes"},
     h("span",null,"Pozostałe ruchy · "+board.left),
     Array.from({length:Math.min(8,board.left)},()=>h("i")));
@@ -436,5 +434,7 @@ export function renderTable(board:PublicBoard){
     h("header",null,h("span",null,board.title),h("strong",null,board.heading),h("span",null,board.step)),
     track,
     h("div",{class:"tv-boards",style:"--cols:"+Math.max(2,Math.ceil(cards.length/2))},cards),
-    h("footer",null,board.note));
+    h("footer",null,active ? h("strong",null,active.label+" · "+(sequence.length ?
+      "Brązowe moce · "+sequence.map(i=>"pole "+i).join(" → ") : "Bez brązowych mocy")) : board.note,
+      board.reaction ? h("span",{class:"tv-reaction"},board.reaction) : null));
 }

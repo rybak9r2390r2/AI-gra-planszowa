@@ -1,3 +1,4 @@
+import {publicBoard} from "../src/app/tableLink.ts";
 // Przewodnik: spójność danych gier (losowe partie) i logika tur.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -420,4 +421,16 @@ it("Sama instrukcja · dwie osoby, cztery rundy bez przepisywania kart",()=>{
   }
   assert.equal(actions,52);
   assert.equal(s.end,"open");
+});
+
+it("TV pokazuje kolejność mocy tylko w wybranym siedlisku i ukrywa sterowanie",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],1,true);
+  Object.assign(s.pos.vars,{b_0_las_0:31,b_0_las_1:12,b_0_las_2:21,b_1_las_0:13});
+  const turn=walk(W,s,"las");
+  const board=publicBoard(W,turn);
+  assert.equal(board.activeTone,"las");
+  assert.deepEqual(board.players[0].rows[0].slots!.slice(0,3).map(x=>x.order),[2,undefined,1]);
+  assert.match(board.reaction??"",/Jan/);
+  assert.doesNotMatch(JSON.stringify(board),/"(tap|set|vars|trail)"/);
+  assert.equal(publicBoard(W,walk(W,turn,"next")).activeTone,undefined);
 });
