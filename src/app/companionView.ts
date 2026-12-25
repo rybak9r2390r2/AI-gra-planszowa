@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { advance, takeSapsuckerFood, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { activationOrder, advance, takeSapsuckerFood, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -18,6 +18,26 @@ const sample:Bird[]=[
   {...blank(),name:"Oskomik czerwonogardły",points:3},
   {...blank(),name:"Dziwogon włochaty",points:1,power:"pink"}
 ];
+function portrait(b:Bird) {
+  const art=h("div",{class:"cp-portrait","aria-hidden":"true"});
+  const [base,wing,light]=isIndigo(b)?["#2189c8","#124b85","#6edafa"]:
+    isWren(b)?["#ac6b40","#6f402a","#f6d2a3"]:isSapsucker(b)?["#273e42","#122e33","#fff4d5"]:
+    givesNectar(b)?["#22344d","#111f36","#547991"]:["#41796b","#204945","#a0c9a7"];
+  art.innerHTML=`<svg viewBox="0 0 64 58">
+    <circle cx="32" cy="29" r="27" fill="${light}" opacity=".28"/>
+    <path d="M5 51 59 43M28 48l-4-10m12 9-4-9" stroke="#735032" stroke-width="2"/>
+    <path fill="${wing}" d="${isWren(b)?"M27 29 1 11l9 23 14 6":"M30 28 1 47l17-4-8 7 24-12"}"/>
+    <path fill="${base}" d="M12 36Q21 23 32 17Q35 4 46 7Q56 9 54 21Q55 33 43 40Q28 48 12 36"/>
+    <path fill="${light}" d="M53 20Q49 22 43 21Q43 38 25 42Q52 45 53 20"/>
+    <path fill="${wing}" d="M40 23Q28 12 9 40Q39 39 40 23"/>
+    <path d="M19 36 32 26M26 35l8-6" stroke="${light}" opacity=".65" stroke-width="2"/>
+    ${isSapsucker(b)?'<path fill="#c93a33" d="M32 17Q35 3 48 7L37 13ZM42 22l10-2-5 9Z"/>':""}
+    <path d="M52 14l12 5-11 2" fill="#795332"/>
+    <circle cx="46" cy="15" r="3" fill="white"/><circle cx="47" cy="15" r="2" fill="#132529"/>
+  </svg>`;
+  return art;
+}
+
 function counter(label:string, n:number, change:(n:number)=>void, max=999, min=0) {
   const less=button("−",()=>change(n-1)), more=button("+",()=>change(n+1));
   less.disabled=n<=min; more.disabled=n>=max;
@@ -207,11 +227,14 @@ export function companionView(standalone=false) {
       ...s.goals.map((v,i)=>counter("Cel rundy "+(i+1),v,n=>change({goals:s.goals.map((x,j)=>i===j?n:x)}))),
       ...(s.smallBirdBonus?[note("Miłośnik ptaszków · "+smallBirds(s).points+" pkt wliczone automatycznie.")]:[]),counter(s.smallBirdBonus?"Pozostałe bonusy":"Bonusy",s.bonus,n=>change({bonus:n})),counter("Inne, np. nektar",s.extra,n=>change({extra:n})),button("Wróć do planszy",draw,"on"));
   }
-  function birdTile(s:State,b:Bird) {
+  function birdTile(s:State,b:Bird,order=0) {
     const tile=button("",()=>edit({...b},s.birds.indexOf(b)),"bird-tile "+b.power);
     if(s.queue.find(x=>x.status==="pending")?.target===s.birds.indexOf(b)) tile.classList.add("active-power");
     const stock=["🥚 "+b.eggs,b.food?"🌾 "+b.food:"",b.tucked?"🃏 "+b.tucked:""].filter(Boolean);
-    tile.append(h("b",null,b.name),h("span",null,powerName(b)+" · "+b.points+" pkt"),h("span",null,stock.join("  ")));
+    const effect=isIndigo(b)?"Owoc lub bezkręgowiec z karmnika":isSapsucker(b)?"1 bezkręgowiec z zasobów":"Brązowa moc";
+    tile.append(portrait(b),h("b",null,b.name),h("span",null,powerName(b)+" · "+b.points+" pkt"),
+      h("span",{class:"bird-stock"},stock.join("  ")));
+    if(order) tile.append(h("div",{class:"bird-effect"},h("strong",{"aria-label":"Aktywacja "+order},order),effect));
     return tile;
   }
   function draw() {
@@ -233,7 +256,7 @@ export function companionView(standalone=false) {
         page(title("Zagraj ptaka"),handPanel(s),button("Inny ptak",()=>edit(blank(),"play")),button("Wróć",draw));
       },"on"));
       for(const home of B.IDS) {
-        const birds=row(s,home), powers=birds.filter(b=>b.power==="brown").length;
+        const birds=row(s,home), order=activationOrder(s,home), powers=order.length;
         const field=(s.ocean?B.OCEANIA:B.BASE)[home][birds.length];
         const gain=s.ocean && home==="woda" && birds.length===0 ? "Dobierz 1 kartę" : home==="laka" && !s.birds.length ? "Brak zapisanych ptaków" : field.gain?B.HOMES[home].get(field.gain):"Sprawdź pole "+(birds.length+1)+" na PC";
         const action=button("",()=>commit(play(s,home)),home);
@@ -247,7 +270,7 @@ export function companionView(standalone=false) {
         action.append(symbol,h("b",null,B.HOMES[home].name),h("span",{hidden:true},"  ·  "),h("span",{class:"habitat-gain"},gain+(powers?"  ·  "+powers+(powers===1?" moc":powers===5?" mocy":" moce"):"")));
         const habitat=h("div",{class:"habitat "+home},action);
         action.append(h("span",{class:"occupancy"},birds.length+" / 5",h("span",{"aria-hidden":"true"},"  ›")));
-        if(birds.length) habitat.append(h("div",{class:"bird-grid"},birds.map(b=>birdTile(s,b))));
+        if(birds.length) habitat.append(h("div",{class:"bird-grid"},birds.map(b=>birdTile(s,b,order.indexOf(s.birds.indexOf(b))+1))));
         parts.push(habitat);
       }
 
@@ -276,9 +299,10 @@ export function companionView(standalone=false) {
           else edit(bird,"play",i);
         };
         parts.push(h("section",{class:"next-power "+b.power},
-          h("strong",null,"Moc "+(s.queue.indexOf(q)+1)+" z "+s.queue.length),
+          line(h("strong",null,"Moc "+(s.queue.indexOf(q)+1)+" z "+s.queue.length),portrait(b)),
           h("small",null,powerName(b)+" · "+B.HOMES[b.home].name+" · pole "+(row(s,b.home).indexOf(b)+1)),title(b.name),
           note(powerHint(b)),
+          s.queue[s.queue.indexOf(q)+1] ? note("Następnie · "+s.birds[s.queue[s.queue.indexOf(q)+1].target].name) : null,
           extraHome(s) ? h("div",null,
             ...(row(s,b.home).length>=5?[note("Siedlisko pełne")]:[
               ...(s.hand??[]).flatMap((card,i)=>isSapsucker(card)&&b.home!=="las"?[]:[button("Drugi ptak · "+card.name,()=>payExtra(card,i),"on")]),

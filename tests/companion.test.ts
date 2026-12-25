@@ -1,3 +1,4 @@
+import { activationOrder } from "../src/games/companion.ts";
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { start, takeSapsuckerFood, advance, smallBirds, placeBird, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
@@ -143,4 +144,14 @@ it("Oskomik daje pokarm poza karmnikiem dokładnie raz w trakcie akcji",()=>{
   assert.equal(total(done),total(initial));
   assert.throws(()=>takeSapsuckerFood(done));
   assert.throws(()=>takeSapsuckerFood(resolve(s,false)));
+});
+
+it("Podgląd mocy pomija inne siedliska i odpowiada kolejce po wybraniu akcji",()=>{
+  const s:State={...start(),birds:[bird,{...bird,power:"pink"},{...bird,home:"woda"},{...bird,power:"white"},{...bird}]};
+  const order=activationOrder(s,"las");
+  assert.deepEqual(order,[4,0]);
+  assert.deepEqual(activationOrder(s,"laka"),[]);
+  assert.deepEqual(play(s,"las").queue.map(q=>q.target),order);
+  assert.equal(s.left,8);
+  assert.deepEqual(s.queue,[]);
 });

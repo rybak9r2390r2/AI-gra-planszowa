@@ -682,3 +682,37 @@ body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#
  .cp .round-strip h2 {font-size:1.04rem}
  .cp .round-strip .cp-line {gap:4px}
 }
+
+/* Portrety i podgląd aktywacji */
+.cp .cp-portrait {display:block;width:40px;line-height:0}
+.cp .cp-portrait svg {width:100%}
+.cp .bird-grid .bird-tile {grid-template-columns:38px minmax(0,1fr);align-items:center;gap:3px 6px}
+.cp .bird-grid .cp-portrait {grid-area:1/1/3/2;width:38px}
+.cp .bird-grid .bird-tile b {grid-column:2;font-size:.95rem}
+.cp .bird-grid .bird-tile .bird-stock {grid-area:3/1/4/-1;max-width:none}
+.cp .bird-effect {grid-column:1/-1;display:flex;align-items:center;gap:6px;color:#693619;background:#fae9d5;font-size:.78rem;line-height:1.25;border-radius:8px;padding:4px 6px}
+.cp .bird-effect strong {display:grid;place-items:center;min-width:21px;height:21px;border-radius:50%;background:#834625;color:#fff}
+.cp .next-power>.cp-line:first-child {padding:0;border:0;color:#6b391c}
+.cp .next-power .cp-portrait {width:48px}
+.cp .bird-grid {container-type:inline-size}
+@container(min-width:0px){
+ .cp .bird-grid .bird-tile:only-child,.cp .cp-side .bird-grid .bird-tile {grid-template-columns:42px minmax(0,1fr) auto}
+ .cp .bird-grid .bird-tile:only-child .bird-stock,.cp .cp-side .bird-grid .bird-stock {grid-area:1/3/3/4;max-width:70px}
+}
+@media(max-width:540px){
+ .cp .bird-grid .bird-tile {grid-template-columns:38px minmax(0,1fr) auto}
+ .cp .bird-grid .bird-tile .bird-stock {grid-area:1/3/3/4;max-width:65px}
+}
+.cp .habitat {container-type:inline-size}
+.cp .habitat button:is(.las,.laka,.woda) {position:relative;isolation:isolate}
+.cp .habitat button:is(.las,.laka,.woda)::before {content:"";position:absolute;inset:0 12% 0 auto;width:42%;pointer-events:none;z-index:-1;background:var(--scene) no-repeat center bottom / contain;mask-image:linear-gradient(90deg,transparent,#000 38%,#000 85%,transparent);opacity:.84}
+.cp .habitat.las {--scene:url("data:image/svg+xml,%3Csvg viewBox='0 0 220 70' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='%2394bca1' d='M0 64Q60 8 128 43T220 22V70H0Z'/%3E%3Cpath fill='%23679778' d='M22 70L47 20 73 70M55 70L76 30 96 70M91 70L119 9 148 70M135 70L160 19 186 70M169 70L202 6 220 70'/%3E%3Cpath fill='%23306858' d='M84 70L103 27 122 70M125 70L139 43 154 70M151 70L177 14 204 70'/%3E%3C/svg%3E")}
+.cp .habitat.laka {--scene:url("data:image/svg+xml,%3Csvg viewBox='0 0 220 70' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='149' cy='30' r='21' fill='%23f8bd4d'/%3E%3Cpath fill='%23d9ae52' d='M0 50Q47 15 128 45T220 27V70H0Z'/%3E%3Cpath fill='%238e994e' d='M0 39Q68 86 143 50T220 52V70H0Z'/%3E%3Cpath stroke='%23616f3c' stroke-width='3' d='M114 70l-7-23m11 23 5-15m48 15-3-33m7 33 12-24'/%3E%3Cg fill='%23fff8da'%3E%3Ccircle cx='107' cy='47' r='5'/%3E%3Ccircle cx='168' cy='37' r='5'/%3E%3Ccircle cx='187' cy='46' r='4'/%3E%3C/g%3E%3C/svg%3E")}
+.cp .habitat.woda {--scene:url("data:image/svg+xml,%3Csvg viewBox='0 0 220 70' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='%2382b9c9' d='M0 43Q47 23 121 40T220 26V70H0Z'/%3E%3Cpath stroke='white' stroke-width='3' d='M66 51h46m11 7h30m-78 5h24'/%3E%3Cpath stroke='%23457567' stroke-width='3' d='M173 70l-6-44m12 44 2-52m5 52 11-36m-20 36-26-26m40 26 19-17'/%3E%3Cpath stroke='%23996843' stroke-width='7' stroke-linecap='round' d='M167 29l-2-12m16 6 1-13m14 27 4-10'/%3E%3C/svg%3E")}
+@container(max-width:450px){
+ .cp .habitat button:is(.las,.laka,.woda)::before {width:31%;right:14%;opacity:.48;mask-image:linear-gradient(90deg,transparent,#000 80%,transparent)}
+}
+@container(max-width:340px){
+ .cp .habitat button:is(.las,.laka,.woda)::before {opacity:.18}
+}
+.cp .bird-grid .bird-tile b+span {grid-area:2/2/3/3}

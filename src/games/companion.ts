@@ -30,14 +30,18 @@ export function scores(s: State) {
     Cele: s.goals.reduce((a,b) => a+b,0), Bonusy: s.bonus + (s.smallBirdBonus ? smallBirds(s).points : 0), Inne: s.extra };
 }
 export const total = (s: State) => Object.values(scores(s)).reduce((a,b) => a+b,0);
-function enter(s: State, phase: Phase, power: Power, home?: Home): State {
+function targets(s: State, power: Power, home?: Home) {
   const ids = s.birds.flatMap((b,i) => b.power === power && (!home || b.home === home) ? [i] : []);
-  return { ...s, phase, queue: reminders(home ? ids.reverse() : ids) };
+  return home ? ids.reverse() : ids;
+}
+export const activationOrder=(s:State,home:Home)=>targets(s,"brown",home);
+function enter(s:State,phase:Phase,power:Power):State {
+  return {...s,phase,queue:reminders(targets(s,power))};
 }
 export function play(s: State, action: Home | Bird): State {
   if (s.phase !== "turn") throw Error("Dokończ ruch");
   const next = { ...s, laid:action==="laka"?0:undefined, picked:action==="las"?[]:undefined, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
-  if (typeof action === "string") return enter(next,"action","brown",action);
+  if (typeof action === "string") return {...next,phase:"action",queue:reminders(activationOrder(s,action))};
   if (row(s,action.home).length >= 5) throw Error("Brak miejsca");
   return { ...next, phase: "action", birds: [...s.birds, action], queue: reminders(action.power === "white" ? [s.birds.length] : []) };
 }
