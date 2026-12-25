@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { start, advance, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
+import { start, advance, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
 import type { Bird, State } from "../src/games/companion.ts";
 const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
 it("26 własnych ruchów bez wpisywania akcji botów",()=>{
@@ -69,4 +69,16 @@ it("Dwa dobrania i Dziwogon w lesie",()=>{
   assert.equal(advance(advance({...used,left:0})).nectar,0);
   assert.throws(()=>resolve(used,true));
   assert.equal(advance(used).left,5);
+});
+
+it("Karmnik i łąka w tej samej rundzie",()=>{
+  const forest=collect(collect(play(start(true,1,5),"las"),"fruit"),"worm");
+  assert.equal(forest.left,4);
+  assert.equal(amount(forest,"worm"),1);
+  assert.equal(total(forest),0);
+  const meadow=play(advance(advance(forest)),{...bird,name:"Łuszczyk indygowy",home:"laka"});
+  assert.equal(meadow.left,3);
+  assert.equal(meadow.queue.length,0);
+  assert.match(powerHint(meadow.birds[0]),/karmniku/);
+  assert.throws(()=>collect(meadow,"grain"));
 });

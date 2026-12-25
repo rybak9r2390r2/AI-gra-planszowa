@@ -11,6 +11,8 @@ export interface State {
   deck?: Deck;
   hand?: Bird[];
   nectar?: number;
+  supplies?: Partial<Record<Food,number>>;
+  picked?: Food[];
   ocean: boolean; round: number; left: number; birds: Bird[]; phase: Phase;
   queue: Reminder[]; goals: number[]; bonus: number; extra: number; log: string[];
 }
@@ -31,7 +33,7 @@ function enter(s: State, phase: Phase, power: Power, home?: Home): State {
 }
 export function play(s: State, action: Home | Bird): State {
   if (s.phase !== "turn") throw Error("Dokończ ruch");
-  const next = { ...s, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
+  const next = { ...s, picked:action==="las"?[]:undefined, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
   if (typeof action === "string") return enter(next,"action","brown",action);
   if (row(s,action.home).length >= 5) throw Error("Brak miejsca");
   return { ...next, phase: "action", birds: [...s.birds, action], queue: reminders(action.power === "white" ? [s.birds.length] : []) };
@@ -63,7 +65,22 @@ export function powerHint(b:Bird) {
   const name=cardKey(b.name);
   if(givesNectar(b))
     return "Gdy inny gracz otrzyma nektar, możesz wziąć 1 nektar z zasobów. Tylko raz między swoimi turami.";
+  if(isIndigo(b) && b.power==="brown")
+    return "Jeśli w karmniku jest bezkręgowiec lub owoc, weź jeden z tych pokarmów.";
   if(name==="oskomik czerwonogardły" && b.power==="brown")
     return "Weź 1 bezkręgowca z zasobów.";
   return "Sprawdź warunek na PC. Zmiany liczników wpisz na kartach poniżej.";
+}
+
+export const foods={nectar:"🌸 Nektar",fruit:"🍒 Owoc",fish:"🐟 Ryba",worm:"🐛 Bezkręgowiec",mouse:"🐁 Gryzoń",grain:"🌾 Ziarno"};
+export type Food=keyof typeof foods;
+export const isIndigo=(b:Bird)=>["łuszczyk indygo","łuszczyk indygowy"].includes(cardKey(b.name));
+export const amount=(s:State,k:Food)=>k==="nectar"?s.nectar??0:s.supplies?.[k]??0;
+export function setFood(s:State,k:Food,n:number):State {
+  if(!Number.isInteger(n)||n<0) throw Error("Sprawdź ilość jedzenia");
+  return k==="nectar"?{...s,nectar:n}:{...s,supplies:{...s.supplies,[k]:n}};
+}
+export function collect(s:State,k:Food):State {
+  if(s.phase!=="action" || !s.log.at(-1)?.endsWith("· Las")) throw Error("Wybierz las");
+  return {...setFood(s,k,amount(s,k)+1),picked:[...s.picked??[],k]};
 }
