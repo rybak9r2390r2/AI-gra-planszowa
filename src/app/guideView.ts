@@ -113,6 +113,22 @@ function panel(o: Omit<GuideOption, "go"> & { go?: string }, go: Go): HTMLElemen
   );
 }
 
+import { progress } from "../engine/progress.ts";
+export function goalCalculator(goal:NonNullable<GuideStep["calculator"]>) {
+  const result=h("output",{"aria-live":"polite"});
+  const input=h("input",{type:"number",inputMode:"numeric",min:0,step:1,placeholder:"0",style:"width:6em;min-height:44px;font-size:1rem"});
+  input.oninput=()=>{
+    const n=input.valueAsNumber;
+    if(!Number.isSafeInteger(n)||n<0){
+      result.textContent=input.value || input.validity.badInput?"Wpisz liczbę całkowitą od zera.":"";
+      return;
+    }
+    const p=progress(n,goal.tiers);
+    result.textContent=p.points+" "+goal.unit+(p.next?" · Do "+p.nextPoints+" "+goal.unit+" brakuje "+p.missing:" · Najwyższy próg");
+  };
+  return h("details",null,h("summary",null,"Sprawdź punkty"),h("label",null,goal.label+" ",input),h("div",null,result));
+}
+
 function stepCard(step: GuideStep, id: string, go: Go): HTMLElement {
   const lines = step.lines ?? [];
   const gains = step.gains;
@@ -122,6 +138,7 @@ function stepCard(step: GuideStep, id: string, go: Go): HTMLElement {
     icon(step.icon, "g-medal"),
     h("h2", null, step.title),
     gains ? h("div", { class: "g-gains", "aria-hidden": "true" }, Array.from({ length: gains.n }, () => icon(gains.icon))) : null,
+    step.calculator ? goalCalculator(step.calculator) : null,
     step.row ? slotsRow(step.row, go) : null,
     step.offers?.map((l) => h("p", { class: "g-offer" }, h("b", null, "Możesz"), h("span", null, l))),
     lines.length === 1 ? h("p", { class: "g-line" }, lines[0]) : lines.length ? h("ol", null, lines.map((l) => h("li", null, l))) : null,

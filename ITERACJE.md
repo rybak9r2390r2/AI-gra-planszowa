@@ -18,3 +18,7 @@ Kolejne iteracje prowadzimy podczas rozmów z użytkownikiem. Celem jest dodawan
 ## Następny eksperyment
 
 Przenieść liczenie postępu celu do definicji danych. Sprawdzić dwa różne cele, zmianę stanu i cofanie. Następnie dodać małą grę testową z opisu bez zmiany kodu widoku i odnotować, których zasad nie można jeszcze wyrazić.
+
+## Druga iteracja
+
+Wspólne obliczenie progów działa dla Miłośnika ptaszków i dań w Zwierzęcych Rewolucjach. Zmiana wartości w kalkulatorze przelicza gwiazdki bez zapisu do arkusza. Testy obejmują granice progów, korektę w dół, interfejs kalkulatora i lokalny scenariusz pierwszej rundy. Kolejny krok to mała gra testowa z opisu oraz sprawdzenie, czy dołączenie jej wymaga zmian w widoku.

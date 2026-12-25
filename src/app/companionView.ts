@@ -269,10 +269,10 @@ export function companionView(standalone=false) {
     }
     const bonus=smallBirds(s);
     if(s.smallBirdBonus){
-      const progress=h("progress",{max:7,value:Math.min(7,bonus.count),"aria-label":"Ptaki warte mniej niż 4 punkty"});
+      const progress=h("progress",{max:bonus.max,value:Math.min(bonus.max,bonus.count),"aria-label":"Ptaki warte mniej niż 4 punkty"});
       progress.style.width="100%";
       parts.push(h("section",null,h("strong",null,"Miłośnik ptaszków · "+bonus.points+" pkt"),progress,
-        note("Ptaki poniżej 4 pkt · "+bonus.count+(bonus.next?" · Do "+(bonus.next===5?3:6)+" pkt brakuje "+(bonus.next-bonus.count):" · Cel osiągnięty")),
+        note("Ptaki poniżej 4 pkt · "+bonus.count+(bonus.next?" · Do "+bonus.nextPoints+" pkt brakuje "+bonus.missing:" · Cel osiągnięty")),
         h("details",null,h("summary",null,"Pokaż ptaki i ustawienia"),
           note(s.birds.filter(b=>b.points<4).map(b=>b.name).join(", ")||"Brak pasujących ptaków"),
           button("Wyłącz automatyczny bonus",()=>commit({...s,smallBirdBonus:false})))));

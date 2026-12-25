@@ -168,6 +168,7 @@ export const critterGuide: GuideSpec = {
       return { stage: "close", icon: "bell", title: "Koniec rundy", lines: [...lines, "Przesuń znacznik rundy."], options: [{ label: "Dalej", go: "next" }] };
     },
     dishes: (c) => ({
+      calculator: {label:"Wartość dania",unit:"★",tiers:[{min:6,points:1},{min:12,points:2},{min:21,points:4}]},
       stage: "close",
       icon: "dish",
       title: "Dania-wyzwania!",

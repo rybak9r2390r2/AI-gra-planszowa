@@ -138,7 +138,9 @@ export function placeBird(s:State,b:Bird,index?:number,payment?:{food:Food[],egg
     log:[...next.log,"R"+s.round+" · "+b.name+" (moc Strzyżyka)"]};
 }
 
+import { progress } from "../engine/progress.ts";
+const birdTiers=[{min:5,points:3},{min:7,points:6}];
 export function smallBirds(s:State) {
   const count=s.birds.filter(b=>b.points<4).length;
-  return {count,points:count>=7?6:count>=5?3:0,next:count>=7?null:count>=5?7:5};
+  return progress(count,birdTiers);
 }

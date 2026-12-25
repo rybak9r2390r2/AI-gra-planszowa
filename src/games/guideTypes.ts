@@ -49,6 +49,7 @@ export interface GuideSlot {
 }
 
 export interface GuideStep {
+  calculator?: { label:string; unit:string; tiers:readonly import("../engine/progress.ts").Tier[] };
   /** Etap z GuideSpec.stages; brak = przygotowanie gry. */
   stage?: string;
   icon: string;
