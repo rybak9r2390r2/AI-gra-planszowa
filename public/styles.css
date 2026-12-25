@@ -494,3 +494,48 @@ body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#
 .cp section .cp-line button:first-child { flex:1; text-align:left; }
 .cp summary { line-height:1.6; }
 @media(max-width:600px){ .cp { margin:0 auto; border-radius:0; padding-bottom:40px; } .cp button:is(.las,.laka,.woda){padding:12px;font-size:.96rem} }
+
+/* Układ siedlisk w dzienniku */
+.cp .round-strip { background:linear-gradient(112deg,#123b37,#245d53);color:#fff9e9;border-radius:18px;padding:15px 18px;display:grid;gap:12px; }
+.cp .round-strip h2 { color:inherit;font-size:clamp(1.25rem,5vw,1.65rem); }
+.cp .round-strip button { background:#ffdf9a;color:#173c36;border:0; }
+.cp .round-strip .cp-line { padding:0;border:0;font-size:.88rem; }
+.cp .round-strip .cp-line:nth-child(2) {color:#dcf2e8;}
+.cp .turn-track {display:flex;gap:5px}
+.cp .turn-track i {height:6px;flex:1;background:#ffffff32;border-radius:6px}
+.cp .turn-track .available {background:#ffd681}
+.cp .habitat { border-radius:17px; overflow:hidden; background:var(--land);border-left:5px solid var(--edge); }
+.cp .habitat.las {--land:#dfebdb;--edge:#4d8052}
+.cp .habitat.laka {--land:#f8eabf;--edge:#be892a}
+.cp .habitat.woda {--land:#d9ebf2;--edge:#4684a0}
+.cp .habitat button:is(.las,.laka,.woda) { width:100%;border:0;background:none;grid-template-columns:38px minmax(0,1fr) auto; }
+.cp .habitat button:hover {background:#ffffff42;box-shadow:none}
+.cp .habitat button:focus-visible {outline-offset:-4px}
+.cp .occupancy {grid-column:3;grid-row:1/3;font-size:.86rem;white-space:nowrap;display:flex;align-items:center;gap:10px}
+.cp .occupancy span {font-size:1.55rem;font-weight:400}
+.cp .bird-grid {display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));padding:0 10px 10px}
+.cp .bird-tile {display:grid;gap:4px;text-align:left;background:#fffdf6;border:none;border-top:4px solid #b5baaf;border-radius:11px;padding:10px;box-shadow:0 1px 3px #16281210}
+.cp .bird-tile:hover {background:white!important;outline:2px solid var(--edge)}
+.cp .bird-tile b {font:bold 1rem/1.2 Georgia,serif}
+.cp .bird-tile span {font-size:.79rem;font-weight:500;color:#405957}
+.cp .bird-tile.brown {border-color:#9c5935}
+.cp .bird-tile.pink {border-color:#cf477c}
+.cp .bird-tile.teal {border-color:#22958c}
+.cp .bird-tile.yellow {border-color:#dfab1b}
+.cp .bird-tile.white {border-color:white}
+@media(max-width:410px) {
+ .cp .round-strip {padding:12px}
+ .cp .round-strip .cp-line {font-size:.8rem}
+ .cp .round-strip h2 {font-size:1.13rem}
+ .cp .round-strip button {font-size:.8rem;padding:6px}
+ .cp .habitat button:is(.las,.laka,.woda) {gap:2px 8px;padding:10px}
+ .cp .habitat-gain {font-size:.84rem}
+ .cp .occupancy {gap:5px}
+}
+
+@media(max-width:540px){
+ .cp .bird-grid {grid-template-columns:1fr;gap:5px}
+ .cp .bird-tile {grid-template-columns:1fr auto;align-items:center;border-top:0;border-left-width:4px;border-left-style:solid;gap:2px 6px;padding:7px 10px}
+ .cp .bird-tile span:last-child {grid-column:2;grid-row:1/3;max-width:70px}
+ .cp .bird-tile b {font-size:.92rem}
+}

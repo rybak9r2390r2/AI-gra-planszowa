@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { start, advance, smallBirds, placeBird, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
+import { start, takeSapsuckerFood, advance, smallBirds, placeBird, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
 import type { Bird, State } from "../src/games/companion.ts";
 const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
 it("26 własnych ruchów bez wpisywania akcji botów",()=>{
@@ -130,4 +130,17 @@ it("Miłośnik ptaszków liczy tylko zagrane ptaki poniżej 4 pkt",()=>{
     assert.equal(smallBirds(s).count,n);
     assert.equal(total(tracked)-total(s),n>=7?6:n>=5?3:0);
   }
+});
+
+it("Oskomik daje pokarm poza karmnikiem dokładnie raz w trakcie akcji",()=>{
+  const initial={...start(true,2),birds:[{...bird,name:"Oskomik czerwonogardły"}]};
+  const s=collect(collect(play(initial,"las"),"grain"),"fruit");
+  const done=takeSapsuckerFood(s);
+  assert.equal(amount(done,"worm"),1);
+  assert.equal(amount(s,"worm"),0);
+  assert.equal(done.left,6);
+  assert.equal(done.picked?.length,2);
+  assert.equal(total(done),total(initial));
+  assert.throws(()=>takeSapsuckerFood(done));
+  assert.throws(()=>takeSapsuckerFood(resolve(s,false)));
 });

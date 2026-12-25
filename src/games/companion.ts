@@ -144,3 +144,10 @@ export function smallBirds(s:State) {
   const count=s.birds.filter(b=>b.points<4).length;
   return progress(count,birdTiers);
 }
+
+export function takeSapsuckerFood(s:State):State {
+  const q=s.queue.find(x=>x.status==="pending");
+  if(s.phase!=="action" || !q || !isSapsucker(s.birds[q.target]) || s.birds[q.target].power!=="brown")
+    throw Error("Brak aktywnej mocy Oskomika");
+  return resolve(setFood(s,"worm",amount(s,"worm")+1),true);
+}

@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { advance, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { advance, takeSapsuckerFood, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -151,7 +151,11 @@ export function companionView(standalone=false) {
       page(title("Jedzenie do wydania"),...keys.map(k=>counter(foods[k],amount(state,k),n=>{
         commit(setFood(state,k,n));
         adjust();
-      })),button("Gotowe",draw,"on"));
+      })),...(state.ocean||state.spent?[title("Wydany nektar"),...B.IDS.map(home=>
+        counter(B.HOMES[home].name,state.spent?.[home]??0,n=>{
+          commit({...state,spent:{...state.spent,[home]:n}});
+          adjust();
+        }))]:[]),button("Gotowe",draw,"on"));
     }
     const panel=h("section",null,h("strong",null,stock||"Jedzenie do wydania"),button("Popraw jedzenie",adjust));
     if(s.phase==="action" && s.log.at(-1)?.endsWith("· Las")) {
@@ -197,6 +201,12 @@ export function companionView(standalone=false) {
       ...s.goals.map((v,i)=>counter("Cel rundy "+(i+1),v,n=>change({goals:s.goals.map((x,j)=>i===j?n:x)}))),
       ...(s.smallBirdBonus?[note("Miłośnik ptaszków · "+smallBirds(s).points+" pkt wliczone automatycznie.")]:[]),counter(s.smallBirdBonus?"Pozostałe bonusy":"Bonusy",s.bonus,n=>change({bonus:n})),counter("Inne, np. nektar",s.extra,n=>change({extra:n})),button("Wróć do planszy",draw,"on"));
   }
+  function birdTile(s:State,b:Bird) {
+    const tile=button("",()=>edit({...b},s.birds.indexOf(b)),"bird-tile "+b.power);
+    const stock=["🥚 "+b.eggs,b.food?"🌾 "+b.food:"",b.tucked?"🃏 "+b.tucked:""].filter(Boolean);
+    tile.append(h("b",null,b.name),h("span",null,powerName(b)+" · "+b.points+" pkt"),h("span",null,stock.join("  ")));
+    return tile;
+  }
   function draw() {
     const s=current();
     if(!s) return setup();
@@ -204,9 +214,11 @@ export function companionView(standalone=false) {
       const bird=s.birds[Number(id)-1];
       return bird?prefix+bird.name:all;
     }));
-    const parts:HTMLElement[]=[line(title(names[s.phase]),button(total(s)+" pkt · porównaj",()=>compare())),
-      note("Runda "+s.round+" / 4   ·   Pozostałe ruchy "+s.left+" / "+B.ROUNDS[s.round-1]+"   ·   "+(s.ocean?"Oceania":"Podstawowa"))];
-
+    const capacity=B.ROUNDS[s.round-1];
+    const parts:HTMLElement[]=[h("div",{class:"round-strip"},
+      line(title(names[s.phase]),button(total(s)+" pkt · porównaj",()=>compare())),
+      line(h("span",null,"Runda "+s.round+" / 4 · "+(s.ocean?"Oceania":"Podstawowa")),h("b",null,"Ruchy "+s.left+" / "+capacity)),
+      h("div",{class:"turn-track","aria-hidden":"true"},Array.from({length:capacity},(_,i)=>h("i",{class:i<s.left?"available":""}))))];
     const drawing=s.phase==="action" && s.log.at(-1)?.endsWith("· Mokradła");
     if(s.phase==="turn") {
       parts.push(button("＋ Zagraj ptaka",()=>{
@@ -225,10 +237,13 @@ export function companionView(standalone=false) {
           woda:'<path d="M2 8q2.5 3 5 0t5 0 5 0 5 0M2 13q2.5 3 5 0t5 0 5 0 5 0M2 18q2.5 3 5 0t5 0 5 0 5 0"/>'
         };
         symbol.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+paths[home]+'</svg>';
-        action.append(symbol,h("b",null,B.HOMES[home].name),h("span",{hidden:true},"  ·  "),h("span",{class:"habitat-gain"},gain+(powers?"  ·  moce "+powers:"")));
-        parts.push(action);
+        action.append(symbol,h("b",null,B.HOMES[home].name),h("span",{hidden:true},"  ·  "),h("span",{class:"habitat-gain"},gain+(powers?"  ·  "+powers+(powers===1?" moc":powers===5?" mocy":" moce"):"")));
+        const habitat=h("div",{class:"habitat "+home},action);
+        action.append(h("span",{class:"occupancy"},birds.length+" / 5",h("span",{"aria-hidden":"true"},"  ›")));
+        if(birds.length) habitat.append(h("div",{class:"bird-grid"},birds.map(b=>birdTile(s,b))));
+        parts.push(habitat);
       }
-      parts.push(button("Dopasuj dodatki, rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
+
     } else if(s.phase!=="end") {
       const q=s.queue.find(x=>x.status==="pending");
       if(drawing) parts.push(note("Mokradła · Dodane karty zostają w ręce do zagrania."),handPanel(s));
@@ -261,6 +276,7 @@ export function companionView(standalone=false) {
               ...(b.home==="las" && ![...s.hand??[],...s.birds].some(isSapsucker)?[button("Drugi ptak · "+sample[2].name,()=>pay(sample[2]),"on")]:[]),
               button("Inny ptak w tym siedlisku",()=>edit({...blank(),home:b.home},"play"))
             ]),button("Pomiń",()=>commit(resolve(s,false)))) :
+          isSapsucker(b) && b.power==="brown" ? line(button("Weź 1 🐛 z zasobów",()=>commit(takeSapsuckerFood(s)),"on"),button("Pomiń",()=>commit(resolve(s,false)))) :
           isIndigo(b) && b.power==="brown" ? line(button("Weź 🍒 owoc",()=>commit(indigoFood(s,"fruit")),"on"),button("Weź 🐛 bezkręgowca",()=>commit(indigoFood(s,"worm")),"on"),button("Pomiń",()=>commit(resolve(s,false)))) : line(button(s.phase==="between" && givesNectar(b)?"Weź 1 nektar":"Wykorzystano",()=>commit(resolve(s,true)),"on"),button("Pomiń",()=>commit(resolve(s,false))))));
       }
       if(!q||s.phase==="between") {
@@ -289,11 +305,13 @@ export function companionView(standalone=false) {
       note("Miłośnik ptaszków · 5–6 ptaków poniżej 4 pkt daje 3 pkt, od 7 ptaków dostajesz 6 pkt. Jeśli liczysz ten bonus ręcznie, odejmij go przed włączeniem."),
       button("Włącz Miłośnika ptaszków",()=>commit({...s,smallBirdBonus:true}))));
     if(!drawing && s.phase!=="end") parts.push(handPanel(s));
+    if(s.phase!=="turn"){
     parts.push(title("Moja plansza"),note(s.birds.length?"Dotknij ptaka, żeby wpisać jaja, zapasy i wsunięte karty.":"Tu pojawią się zagrane ptaki."));
     for(const home of B.IDS) {
       const birds=row(s,home);
       if(birds.length) parts.push(h("section",null,h("small",null,B.HOMES[home].name),birds.map(b=>button(b.name+" · "+powerName(b)+" · "+b.points+" p.  /  🥚 "+b.eggs+"  🌾 "+b.food+"  🃏 "+b.tucked,()=>edit({...b},s.birds.indexOf(b))))));
     }
+    } else parts.push(button("Dopasuj dodatki, rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
     if(s.phase!=="action" && s.phase!=="between") parts.push(button("Uzupełnij planszę",()=>edit(blank(),"add")));
     if(s.deck) parts.push(h("details",null,h("summary",null,"Zestawy · "+size(s.deck).birds+" kart ptaków"),note(s.deck.selected.map(id=>sets[id][0]).join(", ")),s.deck.selected.includes("base")?note(s.deck.ravens?"Oba kruki w talii":"Bez obu kruków"):null));
     if(s.log.length) parts.push(h("details",null,h("summary",null,"Ostatnio · "+log[log.length-1]),log.map(note)));
