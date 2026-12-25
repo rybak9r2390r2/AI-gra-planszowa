@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { start, advance, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
+import { start, advance, placeBird, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
 import type { Bird, State } from "../src/games/companion.ts";
 const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
 it("26 własnych ruchów bez wpisywania akcji botów",()=>{
@@ -98,4 +98,27 @@ it("Dwa jaja i jeden pokarm z mocy Łuszczyka kosztują jeden ruch",()=>{
     assert.equal(advance(done).queue.length,1);
   }
   assert.equal(amount(resolve(eggs,false),"fruit"),0);
+});
+
+it("Ostatni ruch: reakcja, Strzyżyk i Oskomik z dwoma opłatami",()=>{
+  const base:Bird={...bird,eggs:0,tucked:0,food:0,points:1};
+  const w:Bird={...base,name:"Strzyżyk śpiewny",power:"white"};
+  const o:Bird={...base,name:"Oskomik czerwonogardły",points:3};
+  const s:State={...start(true,1,2),supplies:{worm:3,fruit:1},hand:[w,o],birds:[
+    {...base,name:"Dziwogon włochaty",power:"pink"},{...base,home:"laka",points:5,eggs:2}]};
+  const ready=advance(resolve(advance(play(s,"las")),true));
+  const first=placeBird(ready,w,0,{food:["nectar"],eggs:[1]});
+  assert.equal(first.left,0);
+  assert.equal(first.spent?.las,1);
+  assert.equal(first.birds[1].eggs,1);
+  assert.throws(()=>placeBird(first,{...o,home:"woda"},0));
+  assert.throws(()=>placeBird(first,o,0,{food:["fruit","worm"],eggs:[]}));
+  const second=placeBird(first,o,0,{food:["fruit","worm"],eggs:[1]});
+  assert.equal(second.left,0);
+  assert.equal(total(second),10);
+  assert.equal(second.hand?.length,0);
+  assert.equal(amount(second,"worm"),2);
+  assert.equal(amount(second,"fruit"),0);
+  assert.throws(()=>placeBird(second,o));
+  assert.equal(advance(advance(advance(second))).left,7);
 });

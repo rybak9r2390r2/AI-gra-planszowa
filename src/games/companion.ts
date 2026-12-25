@@ -11,6 +11,7 @@ export interface State {
   deck?: Deck;
   hand?: Bird[];
   nectar?: number;
+  spent?: Partial<Record<Home,number>>;
   supplies?: Partial<Record<Food,number>>;
   picked?: Food[];
   laid?: number;
@@ -64,6 +65,7 @@ export const cardKey=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," "
 export const givesNectar=(b:Bird)=>b.power==="pink" && cardKey(b.name)==="dziwogon włochaty";
 export function powerHint(b:Bird) {
   const name=cardKey(b.name);
+  if(isWren(b)) return "Możesz zagrać drugiego ptaka w tym samym siedlisku. Płacisz jedzenie i jaja, bez kolejnego ruchu.";
   if(givesNectar(b))
     return "Gdy inny gracz otrzyma nektar, możesz wziąć 1 nektar z zasobów. Tylko raz między swoimi turami.";
   if(isIndigo(b) && b.power==="brown")
@@ -104,4 +106,33 @@ export function indigoFood(s:State,k:"worm"|"fruit"):State {
   if(s.phase!=="action" || !q || !isIndigo(s.birds[q.target]) || s.birds[q.target].power!=="brown")
     throw Error("Brak aktywnej mocy Łuszczyka");
   return resolve(setFood(s,k,amount(s,k)+1),true);
+}
+
+export const isWren=(b:Bird)=>b.power==="white" && cardKey(b.name)==="strzyżyk śpiewny";
+export const isSapsucker=(b:Bird)=>cardKey(b.name)==="oskomik czerwonogardły";
+export function extraHome(s:State) {
+  const q=s.queue.find(x=>x.status==="pending");
+  if(s.phase==="action" && q && isWren(s.birds[q.target])) return s.birds[q.target].home;
+}
+export function placeBird(s:State,b:Bird,index?:number,payment?:{food:Food[],eggs:number[]}):State {
+  const extra=extraHome(s);
+  if(extra!==undefined && extra!==b.home) throw Error("Wybierz to samo siedlisko");
+  if(isSapsucker(b) && b.home!=="las") throw Error("Oskomik wymaga lasu");
+  if(index!==undefined && !s.hand?.[index]) throw Error("Brak karty");
+  let next=index===undefined?s:{...s,hand:s.hand!.filter((_,i)=>i!==index)};
+  if(payment) {
+    if(payment.eggs.length!==B.EGGS[row(s,b.home).length]) throw Error("Sprawdź koszt w jajach");
+    for(const i of payment.eggs){
+      if(!next.birds[i]?.eggs) throw Error("Brak jaja");
+      next={...next,birds:next.birds.map((x,j)=>i===j?{...x,eggs:x.eggs-1}:x)};
+    }
+    for(const k of payment.food){
+      next=setFood(next,k,amount(next,k)-1);
+      if(k==="nectar") next={...next,spent:{...next.spent,[b.home]:(next.spent?.[b.home]??0)+1}};
+    }
+  }
+  if(extra===undefined) return play(next,b);
+  if(row(next,extra).length>=5) throw Error("Brak miejsca");
+  return {...next,birds:[...next.birds,b],queue:reminders(b.power==="white"?[next.birds.length]:[]),
+    log:[...next.log,"R"+s.round+" · "+b.name+" (moc Strzyżyka)"]};
 }

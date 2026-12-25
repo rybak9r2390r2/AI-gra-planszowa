@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { advance, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, playFromHand, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { advance, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -95,23 +95,48 @@ export function companionView(standalone=false) {
       note("Wpisz stan sprzed swojego ruchu. Karty już leżące na stole dodasz przez „Uzupełnij planszę”."),
       saveButton,...(s?[button("Wróć",draw)]:[]));
   }
+  function pay(b:Bird,index?:number,eggs:number[]=[]){
+    const s=current(), cost=B.EGGS[row(s,b.home).length];
+    const parts:HTMLElement[]=[title(b.name+" · "+B.HOMES[b.home].name),note(extraHome(s)?"Drugi ptak · bez dodatkowego ruchu":"Zagranie za jeden ruch")];
+    const available=s.birds.flatMap((x,i)=>x.eggs>eggs.filter(j=>i===j).length?[i]:[]);
+    while(eggs.length<cost && available.length===1 && s.birds[available[0]].eggs>=cost) eggs.push(available[0]);
+    if(eggs.length) parts.push(note("Oddajesz 🥚 "+eggs.map(i=>s.birds[i].name).join(", ")));
+    if(eggs.length<cost){
+      parts.push(note("Wybierz, skąd oddajesz jajo."),...available.map(i=>button(s.birds[i].name,()=>pay(b,index,[...eggs,i]))));
+      if(!available.length) parts.push(note("Brak zapisanych jaj. Sprawdź planszę."));
+    } else {
+      const options:Food[][]=isWren(b)?[["nectar"],["worm"]]:[["fruit","worm"],["nectar","worm"],["fruit","nectar"],["nectar","nectar"]];
+      for(const food of options){
+        if(!s.ocean && food.includes("nectar")) continue;
+        const btn=button("Zapłać · "+food.map(k=>foods[k]).join(" + "),()=>commit(placeBird(s,b,index,{food,eggs})),"on");
+        btn.disabled=food.some(k=>amount(s,k)<food.filter(x=>x===k).length);
+        parts.push(btn);
+      }
+    }
+    parts.push(button("Rozliczę jedzenie i jaja ręcznie",()=>commit(placeBird(s,b,index))),button("Anuluj",draw));
+    page(...parts);
+  }
   function edit(b:Bird,mode:"play"|"add"|"hand"|number,index?:number) {
     const s=current(), count=row(s,b.home).length;
     const update=(patch:Partial<Bird>)=>edit({...b,...patch},mode,index);
     const input=h("input",{value:b.name,maxLength:48,placeholder:"Nazwa ptaka (opcjonalnie)","aria-label":"Nazwa ptaka",oninput:()=>{b.name=input.value;}});
     const inHand=mode==="hand";
     const full=!inHand && count>=5 && typeof mode!=="number";
-    const ok=button(inHand?"Zapisz w ręce":mode==="play"?"Zagraj · zużyj ruch":"Zapisz bez zużycia ruchu",()=>{
+    const ok=button(inHand?"Zapisz w ręce":mode==="play"?(extraHome(s)?"Zagraj bez dodatkowego ruchu":"Zagraj · zużyj ruch"):"Zapisz bez zużycia ruchu",()=>{
       const bird={...b,name:b.name.trim() || "Ptak "+(typeof mode==="number"?mode+1:s.birds.length+1)};
       const hand=s.hand??[];
       if(inHand) return commit({...s,hand:index===undefined?[...hand,bird]:hand.map((x,i)=>i===index?bird:x)});
-      if(mode==="play") return commit(index===undefined?play(s,bird):playFromHand(s,index,bird));
+      if(mode==="play"){
+        if(isSapsucker(bird) && bird.home!=="las") return edit({...bird,home:"las"},mode,index);
+        if(isWren(bird)||isSapsucker(bird)) return pay(bird,index);
+        return commit(placeBird(s,bird,index));
+      }
       commit({...s,birds:mode==="add"?[...s.birds,bird]:s.birds.map((x,i)=>i===mode?bird:x)});
     },"on");
-    ok.disabled=full;
+    ok.disabled=full || (mode==="play" && !!extraHome(s) && b.home!==extraHome(s));
     page(title(inHand?"Karta w ręce":mode==="play"?"Zagraj ptaka":mode==="add"?"Uzupełnij planszę":"Popraw kartę"),input,
       ...(typeof mode==="number"?[note(B.HOMES[b.home].name)]:[line(...B.IDS.map(home=>button(B.HOMES[home].name,()=>update({home}),home===b.home?"on":""))),
-      note(inHand?"Wybierz domyślne siedlisko. Możesz je zmienić przy zagraniu.":full?"Siedlisko pełne":mode==="play"?"Pole "+(count+1)+" · koszt w jajach "+B.EGGS[count]+(B.EGGS[count]?". Odejmij je na kartach po zagraniu.":""):"Dodajesz kartę na koniec rzędu.")]),
+      note(inHand?"Wybierz domyślne siedlisko. Możesz je zmienić przy zagraniu.":full?"Siedlisko pełne":mode==="play"?"Pole "+(count+1)+" · koszt w jajach "+B.EGGS[count]+(B.EGGS[count] && !isWren(b) && !isSapsucker(b)?". Odejmij je na kartach po zagraniu.":""):"Dodajesz kartę na koniec rzędu.")]),
       counter("Pióra",b.points,points=>update({points}),99),
       line(...B.POWERS.map(p=>button(p.label,()=>update({power:p.id}),b.power===p.id?"on":""))),
       ...(mode==="play"||inHand?[]:[counter("Jaja",b.eggs,eggs=>update({eggs})),counter("Zapasy na karcie",b.food,food=>update({food})),counter("Wsunięte karty",b.tucked,tucked=>update({tucked}))]),
@@ -134,6 +159,7 @@ export function companionView(standalone=false) {
       panel.prepend(title("Karmnik"),note("Zapisz każdy wybrany pokarm · "+(s.picked?.length??0)+" / "+field.gain+" z pola"),
         line(...keys.map(k=>button("＋ "+foods[k],()=>commit(collect(s,k))))));
     }
+    if(s.spent) panel.append(note("Wydany nektar · "+B.IDS.map(k=>B.HOMES[k].name+" "+(s.spent?.[k]??0)).join(" · ")));
     const indigo=s.birds.find(b=>isIndigo(b)&&b.home==="laka");
     if(indigo && s.round===1 && s.left===3 && s.birds.length===2 && s.birds.some(givesNectar) && !s.picked?.length)
       panel.append(button("Ustaw stan po zapłacie ze zrzutu · tylko 1 🐛",()=>commit({...s,nectar:0,supplies:{worm:1}})));
@@ -166,7 +192,8 @@ export function companionView(standalone=false) {
     if(pc!==undefined) {input.value=String(pc); input.dispatchEvent(new Event("input"));}
     const change=(patch:Partial<State>)=>{commit({...s,...patch});compare(Number.isFinite(input.valueAsNumber)?input.valueAsNumber:undefined);};
     page(title("Zapisane punkty · "+sum),note("Porównaj te same kategorie. Brakujące dane liczę jako zero."),
-      input,report, ...Object.entries(scores(s)).slice(0,4).map(([k,v])=>line(h("strong",null,k),h("b",null,v))),
+      input,report,
+      ...(s.round===1?[h("details",null,h("summary",null,"Porównaj ze zrzutem · 12 pkt"),note("Na PC · ptaki 9, jaja 0, wsunięte 1, nektar 2. Sprawdź wybranego gracza przed zmianą punktów."),button("Sprawdź różnicę z 12 pkt",()=>compare(12)))]:[]), ...Object.entries(scores(s)).slice(0,4).map(([k,v])=>line(h("strong",null,k),h("b",null,v))),
       ...s.goals.map((v,i)=>counter("Cel rundy "+(i+1),v,n=>change({goals:s.goals.map((x,j)=>i===j?n:x)}))),
       counter("Bonusy",s.bonus,n=>change({bonus:n})),counter("Inne, np. nektar",s.extra,n=>change({extra:n})),button("Wróć do planszy",draw,"on"));
   }
@@ -212,8 +239,19 @@ export function companionView(standalone=false) {
       }
       if(q) {
         const b=s.birds[q.target];
+        const payExtra=(card:Bird,i:number)=>{
+          const bird={...card,home:b.home};
+          if(isWren(bird)||isSapsucker(bird)) pay(bird,i);
+          else edit(bird,"play",i);
+        };
         parts.push(h("section",null,h("small",null,powerName(b)+" · "+B.HOMES[b.home].name+" · pole "+(row(s,b.home).indexOf(b)+1)),title(b.name),
           note(powerHint(b)),
+          extraHome(s) ? h("div",null,
+            ...(row(s,b.home).length>=5?[note("Siedlisko pełne")]:[
+              ...(s.hand??[]).flatMap((card,i)=>isSapsucker(card)&&b.home!=="las"?[]:[button("Drugi ptak · "+card.name,()=>payExtra(card,i),"on")]),
+              ...(b.home==="las" && ![...s.hand??[],...s.birds].some(isSapsucker)?[button("Drugi ptak · "+sample[2].name,()=>pay(sample[2]),"on")]:[]),
+              button("Inny ptak w tym siedlisku",()=>edit({...blank(),home:b.home},"play"))
+            ]),button("Pomiń",()=>commit(resolve(s,false)))) :
           isIndigo(b) && b.power==="brown" ? line(button("Weź 🍒 owoc",()=>commit(indigoFood(s,"fruit")),"on"),button("Weź 🐛 bezkręgowca",()=>commit(indigoFood(s,"worm")),"on"),button("Pomiń",()=>commit(resolve(s,false)))) : line(button(s.phase==="between" && givesNectar(b)?"Weź 1 nektar":"Wykorzystano",()=>commit(resolve(s,true)),"on"),button("Pomiń",()=>commit(resolve(s,false))))));
       }
       if(!q||s.phase==="between") {
