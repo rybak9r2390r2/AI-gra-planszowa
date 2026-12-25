@@ -1,3 +1,4 @@
+import { isPilot, pilotStatus, publish, type PublicBoard } from "./tableLink.ts";
 // Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
 import type { GuideOption, GuideSlot, GuideSpec, GuideStep } from "../games/guideTypes.ts";
 import * as G from "./guide.ts";
@@ -9,7 +10,7 @@ import type { App } from "./main.ts";
 export function guideView(app: App): HTMLElement {
   const { spec, state } = app.ui.guide!;
   if(!state || !spec.team || state.pos.vars.basic) closeTable();
-  else if(tv && !tv.closed) updateTable(spec,state);
+  else if((tv && !tv.closed)||isPilot()) updateTable(spec,state);
   if (!state) return startView(app, spec);
   return state.end ? endView(app, spec, state) : stepView(app, spec, state);
 }
@@ -38,7 +39,7 @@ function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[
       spec.id==="wingspan" && app.ui.guide?.state ? h("button",{class:"g-chip",type:"button",onclick:()=>{
         const state=app.ui.guide!.state!;
         const box=h("dialog",{class:"mode-dialog","aria-labelledby":"mode-title"},h("h2",{id:"mode-title"},state.pos.vars.basic?"Tylko instrukcja":"Asystent przy stole"),
-          h("p",null,state.pos.vars.basic?"Telefon podpowiada kolejne kroki i wskazuje, kto teraz gra.":"Po przygotowaniu gry wybierz „Okno TV”. Przenieś je na drugi ekran komputera, żeby wszyscy widzieli plansze."),
+          h("p",null,state.pos.vars.basic?"Telefon podpowiada kolejne kroki i wskazuje, kto teraz gra.":isPilot()?"Plansze aktualizują się przez Wi-Fi. Zostaw tę kartę otwartą.":"Po przygotowaniu gry wybierz „Okno TV”. Przenieś je na drugi ekran komputera, żeby wszyscy widzieli plansze."),
           h("button",{class:"btn accent wide",onclick:()=>box.close()},"Wróć do partii"),
           h("a",{class:"btn wide",href:"#/companion",onclick:()=>box.close()},"Otwórz dziennik PC"),
           h("button",{class:"btn wide restart",onclick:()=>{
@@ -75,7 +76,7 @@ function startView(app: App, spec: GuideSpec): HTMLElement {
       spec.id==="wingspan" ? h("section",{class:"g-card left mode-select"},h("h2",null,"Jak gracie?"),
         ...[true,false].map(basic=>h("button",{type:"button","aria-pressed":String(!!g.basic===basic),onclick:()=>{g.basic=basic;rerender();}},
           h("b",null,basic?"Tylko instrukcja":"Asystent przy stole"),
-          h("span",null,basic?"Telefon podpowiada kolejne kroki i przekazuje turę.":"Plansze, moce i punkty za ptaki i cele. Okno TV na drugim ekranie komputera."))),
+          h("span",null,basic?"Telefon podpowiada kolejne kroki i przekazuje turę.":isPilot()?"Telefon steruje, a ekran stołu pokazuje plansze i punkty.":"Plansze, moce i punkty za ptaki i cele. Okno TV na drugim ekranie komputera."))),
         h("a",{href:"#/companion"},"Gram na PC · osobny dziennik →")) : null,
       h(
         "section",
@@ -232,7 +233,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
   );
   const run: Go = (o) => app.setGuide(G.advance(spec, s, o));
   const assist=!!spec.team && !s.pos.vars.basic && !setup;
-  const remote=!!(assist && tv && !tv.closed);
+  const remote=!!(assist && (isPilot() || (tv && !tv.closed)));
   const panels = step.options.some((o) => o.tone);
   const pics = step.options.length > 2;
   return h(
@@ -267,7 +268,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           "div",
           { class: "g-tools" },
           h("button", { type: "button", "data-testid": "guide-back", disabled: !s.trail.length, onclick: () => app.setGuide(G.back(spec, s)) }, "↶ Cofnij"),
-          assist ? h("button",{type:"button","data-testid":"guide-tv",onclick:()=>{
+          assist && isPilot() ? pilotStatus() : assist ? h("button",{type:"button","data-testid":"guide-tv",onclick:()=>{
             if(remote) closeTable();
             else {
               tv=window.open("","_blank","popup,width=1240,height=800");
@@ -399,27 +400,41 @@ function endView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
 
 let tv:Window|null=null;
 export function closeTable(){
+  if(isPilot())publish(null);
   const opened=tv;
   tv=null;
   if(opened && !opened.closed) opened.close();
 }
 function updateTable(spec:GuideSpec,s:GuideState){
-  if(!tv || tv.closed || !spec.team) return;
+  if(!spec.team) return;
   const c=G.context(spec,s);
   const step=s.end?null:G.currentStep(spec,s);
   const now=step?.stage && !step.everyone && step.stage!=="round"?c.player:null;
-  const heading=s.end?"Punktacja":now===null?"Wszyscy":s.players[now];
-  const cards=s.players.map((name,p)=>h("section",{class:p===now?"active":""},
-    h("header",null,avatar(name,p),h("b",null,name),h("strong",null,spec.team!.points(c,p)+" pkt")),
-    spec.team!.board(c,p).map(o=>panel({...o,slots:o.slots?.map(x=>({...x,tap:undefined}))},()=>{}))));
-  const track=now===null?null:h("div",{class:"tv-cubes"},
-    h("span",null,"Pozostałe ruchy · "+c.left),
-    Array.from({length:c.left},()=>h("i")));
-  const screen=h("main",{class:"guide g-"+spec.theme+" tv-screen"},
-    h("header",null,h("span",null,spec.title+" · Runda "+Math.min(c.round+(step?.stage==="round" && s.pos.step!=="fresh"?0:1),4)+" / 4"),
-      h("strong",null,heading),h("span",null,step?.title??"Koniec gry")),
+  const board:PublicBoard={
+    title:spec.title+" · Runda "+Math.min(c.round+(step?.stage==="round" && s.pos.step!=="fresh"?0:1),4)+" / 4",
+    heading:s.end?"Punktacja":now===null?"Wszyscy":s.players[now],
+    step:step?.title??"Koniec gry",now,left:now===null?null:c.left,note:spec.team.note,
+    players:s.players.map((name,p)=>({name,points:spec.team!.points(c,p),
+      rows:spec.team!.board(c,p).map(({label,sub,tone,icon,slots})=>({label,sub,tone,icon,
+        slots:slots?.map(({kind,icon,label,extra,power,order,name})=>({kind,icon,label,extra,power,order,name}))
+      }))
+    }))
+  };
+  if(isPilot()){publish(board);return;}
+  if(!tv || tv.closed)return;
+  try { if(tv.location.href!=="about:blank"){tv=null;return;} tv.document.body.replaceChildren(renderTable(board)); } catch { tv=null; }
+}
+
+export function renderTable(board:PublicBoard){
+  const cards=board.players.map(({name,points,rows},p)=>h("section",{class:p===board.now?"active":""},
+    h("header",null,avatar(name,p),h("b",null,name),h("strong",null,points+" pkt")),
+    rows.map(o=>panel(o,()=>{}))));
+  const track=board.left===null?null:h("div",{class:"tv-cubes"},
+    h("span",null,"Pozostałe ruchy · "+board.left),
+    Array.from({length:Math.min(8,board.left)},()=>h("i")));
+  return h("main",{class:"guide g-birds tv-screen"},
+    h("header",null,h("span",null,board.title),h("strong",null,board.heading),h("span",null,board.step)),
     track,
-    h("div",{class:"tv-boards",style:"--cols:"+Math.max(2,Math.ceil(s.players.length/2))},cards),
-    h("footer",null,spec.team.note));
-  try { if(tv.location.href!=="about:blank"){tv=null;return;} tv.document.body.replaceChildren(screen); } catch { tv=null; }
+    h("div",{class:"tv-boards",style:"--cols:"+Math.max(2,Math.ceil(cards.length/2))},cards),
+    h("footer",null,board.note));
 }

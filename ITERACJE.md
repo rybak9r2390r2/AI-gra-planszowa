@@ -42,3 +42,9 @@ Sprawdzono przygotowanie, przejście do drugiego gracza, zmianę punktów i cofa
 ## Stałe nagrody
 
 W quick_deltas pole automatic ustawione na true włącza dodatnią nagrodę w tym samym zdarzeniu co akcja. Bez niego zachowany jest przycisk ręczny. W Łowcach iskier „Zbierz 2 iskry” od razu przekazuje turę. Przetestowano import JSON w przeglądarce, naliczenie nagrody i cofnięcie. Losowe efekty nadal wymagają wyboru. Dalszy krok to ograniczenie wyboru wyniku rzutu do jednej odpowiedzi z możliwością poprawy.
+
+## Pilot przez sieć lokalną
+
+Z katalogu projektu z zainstalowanym esbuild uruchom node scripts/build-table.mjs, potem node scripts/stol.mjs. Na Windows można też użyć Start-stolu.cmd po zbudowaniu HTML. Do dystrybucji spakuj HTML, stol.mjs, Start-stolu.cmd i Instrukcja-WiFi.txt razem. Bez serwera pozostaje dostępne dotychczasowe okno TV.
+
+Test dwóch stron przez HTTP na 127.0.0.1 objął start z adresu parowania, zagranie, zmianę gracza, cofnięcie, brak uprawnień zapisu dla widoku TV, utratę połączenia i powrót. Do sprawdzenia na urządzeniach pozostają fizyczny skan QR, zapora i przeglądarka telewizora. Jeden telefon sterujący, jedna sesja serwera. Korzystaj wyłącznie w zaufanej sieci.

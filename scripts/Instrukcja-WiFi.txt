@@ -1,0 +1,24 @@
+PRZY STOLE  /  NA SKRZYDŁACH
+Telefon jako pilot, komputer lub telewizor jako plansza
+
+1. Rozpakuj cały folder na komputerze z Windows i Node.js 22 lub nowszym.
+2. Połącz komputer i telefon z tą samą zaufaną siecią domową. Uruchom Start-stolu.cmd.
+   Jeśli pojawi się wybór sieci, wybierz tę, z którą łączy się telefon.
+3. Na ekranie komputera pojawi się kod QR. Przenieś okno na ekran telewizora
+   podłączonego do komputera albo otwórz na TV adres z okna startowego.
+   Jeśli przeglądarka nie otworzy się sama, skopiuj ten adres.
+4. Zeskanuj kod aparatem jednego telefonu. Wybierz Asystent przy stole.
+   Wpisz imiona i wybierz wariant gry. Możesz pominąć przygotowanie.
+5. Zostaw kartę telefonu otwartą. Po uśpieniu telefonu odblokuj go
+   i wróć do karty. Połączenie powinno wznowić się automatycznie.
+6. Zakończ serwer skrótem Ctrl+C w oknie startowym. Następnym razem
+   zeskanuj nowy kod. Zapis przewodnika jest w przeglądarce telefonu
+   i zależy od adresu IP komputera. To osobny zapis względem pliku HTML.
+
+Komputer musi działać przez całą partię. Na ekranie stołu widać imiona,
+pola, kolory mocy, punkty ptaków i celów oraz turę. Dziennik PC nie jest
+synchronizowany. Używaj jednego pilota. Nie udostępniaj adresów ani QR.
+Połączenie HTTP nie jest szyfrowane. Serwer nasłuchuje na wybranym
+adresie prywatnym na porcie 8766. Nie przekierowuj portu do internetu.
+Jeśli telefon nie łączy się, sprawdź sieć gościnną, izolację urządzeń
+i dostęp aplikacji Node.js w zaporze dla prywatnej sieci domowej.

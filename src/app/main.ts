@@ -37,7 +37,8 @@ import { findGuide } from "../games/guides.ts";
 import type { GuideSpec } from "../games/guideTypes.ts";
 import { context, restoreGuide, startGuide } from "./guide.ts";
 import type { GuideState } from "./guide.ts";
-import { closeTable, guideView } from "./guideView.ts";
+import { isViewer, isPilot, watchTable } from "./tableLink.ts";
+import { closeTable, guideView, renderTable } from "./guideView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
@@ -1503,6 +1504,7 @@ export class App {
 
 async function boot(): Promise<void> {
   const root = document.getElementById("app")!;
+  if(isViewer()){watchTable(root,renderTable);return;}
   let db: Db;
   try {
     db = await Db.open();
@@ -1520,7 +1522,7 @@ async function boot(): Promise<void> {
     app.checkForUpdate();
   });
   await app.navigate();
-  app.registerServiceWorker();
+  if(!isPilot())app.registerServiceWorker();
 }
 
 if (typeof document !== "undefined") boot();

@@ -434,6 +434,16 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 @media(max-width:850px){.tv-boards {grid-template-columns:1fr}}
 @media(max-width:1100px){.tv-boards .g-panel-go .g-icon {display:none}}
 
+.pair-table { min-height:100dvh; display:flex; align-items:center; justify-content:center; gap:5vw; padding:6vw; background:radial-gradient(ellipse at 18% 0%,#246555,#0c292f 75%); color:#fff9ed }
+.pair-table>div { max-width:32ch;font-size:clamp(17px,1.8vw,32px) }
+.pair-table h1 { font:700 clamp(36px,4.7vw,86px)/1.1 Georgia,serif; margin:.4em 0 }
+.pair-table small {font-size:.72em;letter-spacing:.15em;color:#ffdc95;font-weight:700}
+.pair-table span,.pilot-state {display:inline-block;background:#ffdd93;color:#123b38;border-radius:20px;padding:8px 14px;font-weight:700;font-size:.88em}
+.pair-table .pair-qr {background:white;padding:10px;border-radius:22px;width:min(36vw,65vh);box-shadow:0 12px 40px #0003}
+.pair-qr svg {width:100%;height:auto;display:block}
+.tv-warning {position:fixed;bottom:1rem;left:1rem;background:#ffe4af;color:#392910;padding:12px;border-radius:10px;font-weight:700}
+@media(max-width:650px){.pair-table {flex-direction:column}.pair-table .pair-qr {width:min(70vw,38vh)}}
+
 /* Biblioteka i przewodniki */
 body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#264147; --text:#f4f3e9; --muted:#aec4c4; --accent:#ffcf77; --accent-text:#183536; }
 [data-theme=light] body:has(.lobby),body[data-theme=light]:has(.lobby),[data-theme=light] body:has(.flow),body[data-theme=light]:has(.flow) { --bg:#f4f5ef; --surface:#fff; --surface2:#e5ede9; --text:#153938; --muted:#536965; --accent:#18665b; --accent-text:white; }
