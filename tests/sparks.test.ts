@@ -28,18 +28,23 @@ for (const n of [2,3,4]) it("Łowcy iskier · od importu do podium dla "+n+" os�
       const safe=actor===0 || n===4;
       const button=FC.actionButtons(flow,state,null)[safe?0:1];
       assert.ok(!button.disabled);
+      const before=state;
       send(button.event);
       const card=FC.lastActionCard(flow,state,players)!;
       assert.equal(card.playerId,players[actor].id);
       // Gracz 1 rzuca 4 i 6, gracz 2 wyrzuca same jedynki.
-      if(safe || actor===1){
-        const gain=card.quick[safe||i<n?0:1].event;
-        send(gain);
+      if(safe){
+        assert.equal(card.quick.length,0);
+        assert.equal(FC.opensActionCard(flow,button.id,true),false);
+        assert.equal(FC.opensActionCard(flow,button.id,false),false);
+        assert.match(FC.rewardMessage(flow,before,state,players),/Iskry \+2/);
         if(!round && !i){
           send({type:"UNDO"});
-          assert.equal(state.player_vars.p0.zebrane,0);
-          send(gain);
+          assert.deepEqual(state,before);
+          send(button.event);
         }
+      } else if(actor===1){
+        send(card.quick[i<n?0:1].event);
       }
       assert.deepEqual(M.flowStateOf(rec)!.state,state);
     }
@@ -51,4 +56,18 @@ for (const n of [2,3,4]) it("Łowcy iskier · od importu do podium dla "+n+" os�
   assert.deepEqual(Object.values(score.totals),n===4?[12,12,12,12]:n===3?[12,30,0]:[12,30]);
   if(n===4) assert.ok(score.ranking.every(r=>r.place===1));
   else assert.equal(score.ranking.find(r=>r.player_id==="p1")?.place,1);
+});
+
+it("Starsza gra zachowuje szybki przycisk bez automatycznej nagrody",()=>{
+  const data=JSON.parse(readFileSync(new URL("../examples/lowcy-iskier.json",import.meta.url),"utf8"));
+  delete data.games[0].flow.turn_actions[0].quick_deltas[0].automatic;
+  const game=parseBundle(data).bundle.games[0];
+  const players=[{id:"a",name:"Anna"},{id:"b",name:"Jan"}];
+  const rec=M.createMatch(game,[],[],players,new Date(),{assistant:true});
+  const ready=M.flowDispatch(rec,{type:"COMPLETE_SETUP"},M.flowStateOf(rec)!.state);
+  const next=M.flowDispatch(ready.rec,{type:"PERFORM_ACTION",actionId:"zbierz"},ready.result.state);
+  assert.ok(next.result.ok);
+  assert.equal(next.result.state.player_vars.a.zebrane,0);
+  assert.equal(FC.lastActionCard(game.flow!,next.result.state,players)?.quick.length,1);
+  assert.equal(FC.opensActionCard(game.flow!,"zbierz",false),true);
 });

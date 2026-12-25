@@ -37,6 +37,8 @@ export interface SetupRule {
 }
 
 export interface QuickDelta {
+  /** Stała nagroda przyznawana razem z akcją. Bez pola jest to nadal przycisk. */
+  automatic?: true;
   var_id: string;
   delta: number;
   /** Np. "+1 nektar (Las)". */

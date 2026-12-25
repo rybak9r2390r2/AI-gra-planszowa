@@ -537,7 +537,10 @@ export class App {
     this.match = rec;
     this.flow = { state: result.state, skipped: this.flow.skipped };
     const ui = this.ui.flow;
+    if (event.type === "UNDO") this.toast("Cofnięto ostatni krok");
     if (event.type === "PERFORM_ACTION" || event.type === "CARD_SCANNED") {
+      const reward = FC.rewardMessage(spec, prev, result.state, rec.players);
+      if (reward) this.toast(reward);
       const actionId = result.state.last_action?.actionId;
       ui.actionEvent = actionId && FC.opensActionCard(spec, actionId, this.settings.assistant_learning) ? rec.flow_state!.events.length - 1 : null;
     }

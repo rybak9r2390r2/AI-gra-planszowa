@@ -38,3 +38,7 @@ Widok ruchu łączy akcje i edycję ptaków w rzędach siedlisk. Reakcja Oskomik
 Na Skrzydłach otwiera wspólny wybór. Instrukcja prowadzi przez przygotowanie i przekazywanie tury bez wpisywania kart. Asystent rejestruje pola, pióra, kolor mocy oraz cele. Podgląd TV jest drugim oknem tej samej przeglądarki. Dziennik testowy PC pozostaje oddzielny.
 
 Sprawdzono przygotowanie, przejście do drugiego gracza, zmianę punktów i cofanie w dwóch oknach. Pełny test samej instrukcji to 52 ruchy. Następny etap to połączenie osobnego telefonu z ekranem przez sesję stołu, z publicznym widokiem tylko do odczytu i obsługą ponownego połączenia.
+
+## Stałe nagrody
+
+W quick_deltas pole automatic ustawione na true włącza dodatnią nagrodę w tym samym zdarzeniu co akcja. Bez niego zachowany jest przycisk ręczny. W Łowcach iskier „Zbierz 2 iskry” od razu przekazuje turę. Przetestowano import JSON w przeglądarce, naliczenie nagrody i cofnięcie. Losowe efekty nadal wymagają wyboru. Dalszy krok to ograniczenie wyboru wyniku rzutu do jednej odpowiedzi z możliwością poprawy.

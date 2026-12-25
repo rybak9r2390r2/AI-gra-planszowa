@@ -203,7 +203,7 @@ export function dryRun(flow: GameFlowSpec, manifest: GameManifest): { report: Dr
 
   // 3. Każdy szybki przycisk raz (dla pierwszego gracza) — także w fazie końca rundy.
   let deltas = 0;
-  for (const a of flow.turn_actions) for (const d of a.quick_deltas ?? []) if (send({ type: "ADJUST_VAR", varId: d.var_id, delta: d.delta, playerId: players[0] })) deltas++;
+  for (const a of flow.turn_actions) for (const d of a.quick_deltas ?? []) if (!d.automatic && send({ type: "ADJUST_VAR", varId: d.var_id, delta: d.delta, playerId: players[0] })) deltas++;
   if (deltas) log.push(`Szybkie przyciski: ${deltas}.`);
   checkBounds("po szybkich przyciskach");
 

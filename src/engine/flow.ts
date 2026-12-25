@@ -211,6 +211,13 @@ export function applyFlowEvent(spec: GameFlowSpec, state: FlowState, event: Reco
         if (s.budgets[pid] < action.action_cost) reject("no_budget", `Za mało akcji (zostało ${s.budgets[pid]}, potrzeba ${action.action_cost}).`);
         s.budgets[pid] -= action.action_cost;
       }
+      // Rozlicz efekt przed zmianą gracza w tym samym zdarzeniu, także po skanie karty.
+      for (const effect of action.quick_deltas ?? []) {
+        if (effect.automatic !== true || !(effect.delta > 0)) continue;
+        const def = findVar(spec, effect.var_id);
+        const values = def.scope === "global" ? s.global_vars : s.player_vars[pid];
+        values[def.id] = clamp(values[def.id] + effect.delta, def);
+      }
       s.action_counts[pid][action.id] = (s.action_counts[pid][action.id] ?? 0) + 1;
       s.round_activity++;
       s.last_action = { playerId: pid, actionId: action.id, triggers: [...action.triggers] };

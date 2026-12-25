@@ -82,7 +82,8 @@ function sanitizeDeltas(raw: unknown, w: string[], ctx: string): QuickDelta[] {
       w.push(`${ctx}: pominięto nieprawidłowy szybki przycisk.`);
       continue;
     }
-    out.push({ var_id, delta, label: str(d.label) || `${delta > 0 ? "+" : ""}${delta} ${var_id}` });
+    if (d.automatic === true && delta < 0) w.push(ctx + " · Koszt ujemny pozostaje ręczny.");
+    out.push({ ...(d.automatic === true && delta > 0 ? { automatic: true as const } : {}), var_id, delta, label: str(d.label) || `${delta > 0 ? "+" : ""}${delta} ${var_id}` });
   }
   return out.slice(0, 8);
 }

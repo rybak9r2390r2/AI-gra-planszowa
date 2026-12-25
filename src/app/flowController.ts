@@ -127,6 +127,7 @@ export function lastActionCard(spec: GameFlowSpec, s: FlowState, players: Player
   if (!action) return null;
   const quick: QuickButton[] = [];
   for (const d of action.quick_deltas ?? []) {
+    if (d.automatic) continue;
     const def = spec.variables.find((v) => v.id === d.var_id);
     if (!def) continue;
     const cell = varCell(def, s, def.scope === "global" ? null : la.playerId);
@@ -335,12 +336,30 @@ export function actionCardOpen(s: FlowState, events: readonly RecordedFlowEvent[
 
 /**
  * Czy po akcji pokazać jej kartę. „Znam zasady” + akcja bez szybkich przycisków = od razu
- * następna tura (1 kliknięcie). W trybie nauki karta zawsze pokazuje kroki i przypomnienia.
+ * następna tura (1 kliknięcie). Tryb nauki pomija pustą kartę automatycznej nagrody.
  */
 export function opensActionCard(spec: GameFlowSpec, actionId: string, learning: boolean): boolean {
   const a = spec.turn_actions.find((x) => x.id === actionId);
   if (!a) return false;
-  return learning ? true : !!a.quick_deltas?.length;
+  if (a.quick_deltas?.length && a.quick_deltas.every(d => d.automatic) && !a.steps.length && !a.triggers.length) return false;
+  return learning || !!a.quick_deltas?.some(d => !d.automatic);
+}
+
+/** Zmiana rzeczywista po uwzględnieniu limitów, wyłącznie dla autora akcji. */
+export function rewardMessage(spec: GameFlowSpec, prev: FlowState, next: FlowState, players: Player[]): string {
+  const last = next.last_action;
+  if (!last) return "";
+  const action = spec.turn_actions.find(a => a.id === last.actionId);
+  const keys = new Set(action?.quick_deltas?.filter(d => d.automatic).map(d => d.var_id));
+  const parts: string[] = [];
+  for (const key of keys) {
+    const def = spec.variables.find(v => v.id === key);
+    if (!def) continue;
+    const value = (state: FlowState) => def.scope === "global" ? state.global_vars[key] : state.player_vars[last.playerId][key];
+    const gain = value(next) - value(prev);
+    parts.push(def.label + " +" + gain + " · razem " + value(next));
+  }
+  return parts.length ? nameOf(players, last.playerId) + " · " + parts.join(", ") : "";
 }
 
 export interface NowView {

@@ -78,12 +78,11 @@
             "id": "zbierz",
             "label": "Zbierz 2 iskry",
             "action_cost": 1,
-            "steps": [
-              "Dodaj 2 iskry bez rzutu."
-            ],
+            "steps": [],
             "triggers": [],
             "quick_deltas": [
               {
+                "automatic": true,
                 "var_id": "zebrane",
                 "delta": 2,
                 "label": "Dodaj 2 iskry"
