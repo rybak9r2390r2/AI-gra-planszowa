@@ -1,3 +1,4 @@
+import type { Deck } from "./companionDeck.ts";
 import { companionBoard as B } from "./guideWingspan.ts";
 import { reminders, resolveNext } from "../engine/reminders.ts";
 import type { Reminder } from "../engine/reminders.ts";
@@ -7,6 +8,7 @@ export type Power = typeof B.POWERS[number]["id"];
 export type Bird = { home: Home; name: string; power: Power; points: number; eggs: number; food: number; tucked: number };
 export type Phase = "turn" | "action" | "between" | "round" | "final" | "end";
 export interface State {
+  deck?: Deck;
   ocean: boolean; round: number; left: number; birds: Bird[]; phase: Phase;
   queue: Reminder[]; goals: number[]; bonus: number; extra: number; log: string[];
 }

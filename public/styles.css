@@ -404,3 +404,9 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .cp section { display:grid; gap:9px; background:#e9efe5; border-radius:18px; padding:14px; margin:0; }
 .cp details { padding:10px; }
 .cp details p { padding-top:6px; }
+.cp .cp-sets { display:grid; gap:5px; margin:12px 0; }
+.cp .cp-sets button { display:block; width:100%; text-align:left; font-size:.9rem; }
+.cp .cp-sets button[aria-pressed]::before { content:"○"; display:inline-block; width:1.6em; }
+.cp .cp-sets button[aria-pressed=true] { background:#164c40; color:white; }
+.cp .cp-sets button[aria-pressed=true]::before { content:"✓"; }
+.cp .cp-sets details button { margin-top:5px; }

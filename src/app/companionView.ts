@@ -1,3 +1,4 @@
+import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
 import { advance, play, resolve, row, scores, start, total } from "../games/companion.ts";
@@ -42,16 +43,51 @@ export function companionView(standalone=false) {
     root.replaceChildren(line(standalone ? h("b",null,"NA SKRZYDŁACH") : h("a",{href:"#/"},"← Gry"),h("small",null,"PARTIA NA PC")),
       ...(warning?[note(warning)]:[]),...parts);
   }
-  function setup(ocean=true, round=1, left=B.ROUNDS[round-1], correction=false) {
+  function setup(ocean=true, round=1, left=B.ROUNDS[round-1], correction=false,
+    initial:Deck=correction ? current().deck ?? {selected:ocean?["base","ocean"]:["base"],ravens:true} : pcDeck()) {
     const s=current();
+    let deck=initial;
+    const counts=h("strong");
+    const options=h("div",{class:"cp-sets"});
+    const saveButton=button(correction?"Zapisz ustawienia":"Zaczynam",()=>{
+      const next=correction?{...s,ocean,round,left}:start(ocean,round,left);
+      commit({...next,deck});
+    },"on");
+    function refresh() {
+      const n=size(deck);
+      counts.textContent=n.birds+" kart ptaków · "+n.bonuses+" bonusów · "+n.goals+" celów";
+      saveButton.disabled=!n.birds;
+      const ids=Object.keys(sets) as SetId[];
+      const toggle=(id:SetId)=>{
+        const checked=deck.selected.includes(id);
+        const el=button(sets[id][0]+" · "+sets[id][1],()=>{
+          deck={...deck,selected:checked?deck.selected.filter(x=>x!==id):[...deck.selected,id]};
+          refresh();
+          options.querySelector<HTMLButtonElement>('[data-set="'+id+'"]')?.focus({preventScroll:true});
+        });
+        el.dataset.set=id;
+        el.setAttribute("aria-pressed",String(checked));
+        return el;
+      };
+      const packs=h("details",{open:options.querySelector("details")?.open??false},
+        h("summary",null,"Ptasie paczki · "+ids.slice(5).filter(i=>deck.selected.includes(i)).length+" / 4"),
+        note("Na zrzucie wszystkie cztery są zablokowane. Włącz tylko posiadane paczki."),ids.slice(5).map(toggle));
+      const ravens=button("Kruk meksykański i kruk zwyczajny",()=>{deck={...deck,ravens:!deck.ravens};refresh();});
+      ravens.setAttribute("aria-pressed",String(deck.ravens));
+      options.replaceChildren(...ids.slice(0,5).map(toggle),packs,...(deck.selected.includes("base")?[ravens]:[]));
+    }
+    refresh();
     page(title(correction?"Dopasuj do gry":"Graj równolegle"),
-      note("Wykonuj ruchy w Wingspan. Tutaj zapisuj tylko swoje. Aplikacja nie odczytuje ekranu komputera."),
-      line(...[true,false].map(v=>button(v?"Oceania":"Podstawowa",()=>setup(v,round,left,correction),v===ocean?"on":""))),
-      counter("Runda",round,n=>setup(ocean,n,B.ROUNDS[n-1],correction),4,1),
-      counter("Pozostałe ruchy",left,n=>setup(ocean,round,n,correction),B.ROUNDS[round-1],1),
+      note("Zapisuj tylko własne ruchy. Ekran komputera nie jest odczytywany."),
+      h("small",null,"Plansza gracza"),
+      line(...[true,false].map(v=>button(v?"Oceania":"Podstawowa",()=>setup(v,round,left,correction,deck),v===ocean?"on":""))),
+      h("section",null,h("small",null,"Zestawy kart"),counts,
+        h("details",null,h("summary",null,"Wybierz dodatki i paczki"),options,
+          button("Przywróć zestawy ze zrzutu",()=>{deck=pcDeck();refresh();}))),
+      counter("Runda",round,n=>setup(ocean,n,B.ROUNDS[n-1],correction,deck),4,1),
+      counter("Pozostałe ruchy",left,n=>setup(ocean,round,n,correction,deck),B.ROUNDS[round-1],1),
       note("Wpisz stan sprzed swojego ruchu. Karty już leżące na stole dodasz przez „Uzupełnij planszę”."),
-      button(correction?"Zapisz ustawienia":"Zaczynam",()=>commit(correction?{...s,ocean,round,left}:start(ocean,round,left)),"on"),
-      ...(s?[button("Wróć",draw)]:[]));
+      saveButton,...(s?[button("Wróć",draw)]:[]));
   }
   function edit(b:Bird,mode:"play"|"add"|number) {
     const s=current(), count=row(s,b.home).length;
@@ -92,6 +128,7 @@ export function companionView(standalone=false) {
     if(!s) return setup();
     const parts:HTMLElement[]=[line(title(names[s.phase]),button(total(s)+" pkt · porównaj",()=>compare())),
       note("Runda "+s.round+" / 4   ·   Pozostałe ruchy "+s.left+" / "+B.ROUNDS[s.round-1]+"   ·   "+(s.ocean?"Oceania":"Podstawowa"))];
+    if(s.deck) parts.push(h("details",null,h("summary",null,"Zestawy · "+size(s.deck).birds+" kart ptaków"),note(s.deck.selected.map(id=>sets[id][0]).join(", ")),s.deck.selected.includes("base")?note(s.deck.ravens?"Oba kruki w talii":"Bez obu kruków"):null));
     if(s.phase==="turn") {
       parts.push(button("＋ Zagraj ptaka",()=>edit(blank(),"play"),"on"));
       for(const home of B.IDS) {
@@ -100,7 +137,7 @@ export function companionView(standalone=false) {
         const gain=s.ocean && home==="woda" && birds.length===0 ? "Dobierz 1 kartę" : home==="laka" && !s.birds.length ? "Brak zapisanych ptaków" : field.gain?B.HOMES[home].get(field.gain):"Sprawdź pole "+(birds.length+1)+" na PC";
         parts.push(button(B.HOMES[home].name+"  ·  "+gain+(powers?"  ·  moce "+powers:""),()=>commit(play(s,home)),home));
       }
-      parts.push(button("Dopasuj rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
+      parts.push(button("Dopasuj dodatki, rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
     } else if(s.phase!=="end") {
       const q=s.queue.find(x=>x.status==="pending");
       if(s.phase==="action") parts.push(note(s.log.at(-1)!+" · Uzupełnij zmiany na kartach przed zakończeniem ruchu."));

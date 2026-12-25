@@ -37,3 +37,12 @@ it("Nieprawidłowy start i pełny rząd",()=>{
   assert.throws(()=>start(true,4,8));
   assert.throws(()=>play({...start(),birds:Array(5).fill(bird)},bird));
 });
+
+import { pcDeck, size } from "../src/games/companionDeck.ts";
+it("Zestawy PC z wyłączonymi krukami oraz paczki",()=>{
+  const deck=pcDeck();
+  assert.deepEqual(size(deck),{birds:444,bonuses:47,goals:34});
+  assert.equal(size({...deck,ravens:true}).birds,446);
+  assert.equal(size({...deck,selected:[...deck.selected,"uk","usa","east","continent"]}).birds,544);
+  assert.equal(size({selected:["asia"],ravens:false}).birds,90);
+});
