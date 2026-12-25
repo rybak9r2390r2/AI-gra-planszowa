@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { start, advance, play, resolve, total } from "../src/games/companion.ts";
+import { start, advance, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
 import type { Bird, State } from "../src/games/companion.ts";
 const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
 it("26 własnych ruchów bez wpisywania akcji botów",()=>{
@@ -45,4 +45,28 @@ it("Zestawy PC z wyłączonymi krukami oraz paczki",()=>{
   assert.equal(size({...deck,ravens:true}).birds,446);
   assert.equal(size({...deck,selected:[...deck.selected,"uk","usa","east","continent"]}).birds,544);
   assert.equal(size({selected:["asia"],ravens:false}).birds,90);
+});
+
+it("Dwa dobrania i Dziwogon w lesie",()=>{
+  const card:Bird={name:"Dziwogon Włochaty",home:"las",power:"pink",points:1,eggs:0,food:0,tucked:0};
+  let s=start();
+  for(let i=0;i<2;i++) s=advance(advance(play(s,"woda")));
+  s.hand=[bird,card];
+  assert.equal(total(s),0);
+  assert.throws(()=>playFromHand(s,2));
+  const played=playFromHand(s,1);
+  assert.equal(s.hand.length,2);
+  assert.deepEqual(played.hand,[bird]);
+  assert.equal(played.left,5);
+  assert.equal(total(played),1);
+  assert.deepEqual(played.queue,[]);
+  const reaction=advance(played);
+  assert.match(powerHint(reaction.birds[0]),/nektar/);
+  const used=resolve(reaction,true);
+  assert.equal(used.nectar,1);
+  assert.equal(total(used),1);
+  assert.equal(resolve(reaction,false).nectar??0,0);
+  assert.equal(advance(advance({...used,left:0})).nectar,0);
+  assert.throws(()=>resolve(used,true));
+  assert.equal(advance(used).left,5);
 });

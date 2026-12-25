@@ -9,6 +9,8 @@ export type Bird = { home: Home; name: string; power: Power; points: number; egg
 export type Phase = "turn" | "action" | "between" | "round" | "final" | "end";
 export interface State {
   deck?: Deck;
+  hand?: Bird[];
+  nectar?: number;
   ocean: boolean; round: number; left: number; birds: Bird[]; phase: Phase;
   queue: Reminder[]; goals: number[]; bonus: number; extra: number; log: string[];
 }
@@ -39,12 +41,29 @@ export function advance(s: State): State {
   switch(s.phase) {
     case "action": return enter(s,"between","pink");
     case "between": return s.left ? { ...s, phase:"turn", queue:[] } : enter(s,"round","teal");
-    case "round": return s.round === 4 ? enter(s,"final","yellow") :
-      { ...s, phase:"turn", round:s.round+1, left:B.ROUNDS[s.round], queue:[] };
+    case "round": return s.round === 4 ? enter({...s,nectar:0},"final","yellow") :
+      { ...s, phase:"turn", nectar:0, round:s.round+1, left:B.ROUNDS[s.round], queue:[] };
     case "final": return { ...s, phase:"end", queue:[] };
     default: throw Error("Wybierz akcję");
   }
 }
 export function resolve(s: State, used: boolean): State {
-  return { ...s, queue: resolveNext(s.queue, used ? "done" : "skip") };
+  const pending=s.queue.find(x=>x.status==="pending");
+  const gain=used && s.phase==="between" && pending && givesNectar(s.birds[pending.target]);
+  return { ...s, ...(gain?{nectar:(s.nectar??0)+1}:{}), queue: resolveNext(s.queue, used ? "done" : "skip") };
+}
+
+export function playFromHand(s:State,index:number,card=s.hand?.[index]):State {
+  if(!s.hand?.[index] || !card) throw Error("Brak karty w ręce");
+  return play({...s,hand:s.hand.filter((_,i)=>i!==index)},card);
+}
+export const cardKey=(name:string)=>name.trim().toLowerCase().replace(/\s+/g," ");
+export const givesNectar=(b:Bird)=>b.power==="pink" && cardKey(b.name)==="dziwogon włochaty";
+export function powerHint(b:Bird) {
+  const name=cardKey(b.name);
+  if(givesNectar(b))
+    return "Gdy inny gracz otrzyma nektar, możesz wziąć 1 nektar z zasobów. Tylko raz między swoimi turami.";
+  if(name==="oskomik czerwonogardły" && b.power==="brown")
+    return "Weź 1 bezkręgowca z zasobów.";
+  return "Sprawdź warunek na PC. Zmiany liczników wpisz na kartach poniżej.";
 }
