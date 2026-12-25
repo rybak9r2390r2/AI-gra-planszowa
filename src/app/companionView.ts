@@ -46,6 +46,7 @@ export function companionView(standalone=false) {
   }
   function commit(s:State) { history.push(s); history=history.slice(-150); save(); }
   function page(...parts:HTMLElement[]) {
+    root.classList.toggle("dashboard",parts[0]?.classList.contains("round-strip"));
     root.replaceChildren(line(standalone ? h("b",null,"NA SKRZYDŁACH") : h("a",{href:"#/"},"← Gry"),h("small",null,"PARTIA NA PC")),
       ...(warning?[note(warning)]:[]),...parts);
   }
@@ -145,7 +146,7 @@ export function companionView(standalone=false) {
   }
   function pantry(s:State) {
     const keys=(Object.keys(foods) as Food[]).filter(k=>k!=="nectar"||s.ocean||s.nectar||s.birds.some(givesNectar));
-    const stock=keys.filter(k=>amount(s,k)).map(k=>foods[k]+" "+amount(s,k)).join(" · ");
+
     function adjust() {
       const state=current();
       page(title("Jedzenie do wydania"),...keys.map(k=>counter(foods[k],amount(state,k),n=>{
@@ -157,11 +158,16 @@ export function companionView(standalone=false) {
           adjust();
         }))]:[]),button("Gotowe",draw,"on"));
     }
-    const panel=h("section",null,h("strong",null,stock||"Jedzenie do wydania"),button("Popraw jedzenie",adjust));
+    const resources=button("",adjust,"food-bar");
+    resources.setAttribute("aria-label","Popraw jedzenie · "+keys.map(k=>foods[k]+" "+amount(s,k)).join(", "));
+    resources.append(...keys.map(k=>h("span",{title:foods[k],class:amount(s,k)?"owned":""},
+      foods[k].split(" ")[0],h("span",{class:"food-name"},foods[k].slice(foods[k].indexOf(" ")))," "+amount(s,k))),
+      h("span",{class:"edit-food"},"Popraw jedzenie"));
+    const panel=h("section",{class:"pantry"},resources);
     if(s.phase==="action" && s.log.at(-1)?.endsWith("· Las")) {
       const field=(s.ocean?B.OCEANIA:B.BASE).las[row(s,"las").length];
       panel.prepend(title("Karmnik"),note("Zapisz każdy wybrany pokarm · "+(s.picked?.length??0)+" / "+field.gain+" z pola"),
-        line(...keys.map(k=>button("＋ "+foods[k],()=>commit(collect(s,k))))));
+        h("div",{class:"food-choice"},keys.map(k=>button("＋ "+foods[k],()=>commit(collect(s,k))))));
     }
     if(s.spent) panel.append(note("Wydany nektar · "+B.IDS.map(k=>B.HOMES[k].name+" "+(s.spent?.[k]??0)).join(" · ")));
     const indigo=s.birds.find(b=>isIndigo(b)&&b.home==="laka");
@@ -203,6 +209,7 @@ export function companionView(standalone=false) {
   }
   function birdTile(s:State,b:Bird) {
     const tile=button("",()=>edit({...b},s.birds.indexOf(b)),"bird-tile "+b.power);
+    if(s.queue.find(x=>x.status==="pending")?.target===s.birds.indexOf(b)) tile.classList.add("active-power");
     const stock=["🥚 "+b.eggs,b.food?"🌾 "+b.food:"",b.tucked?"🃏 "+b.tucked:""].filter(Boolean);
     tile.append(h("b",null,b.name),h("span",null,powerName(b)+" · "+b.points+" pkt"),h("span",null,stock.join("  ")));
     return tile;
@@ -268,7 +275,9 @@ export function companionView(standalone=false) {
           if(isWren(bird)||isSapsucker(bird)) pay(bird,i);
           else edit(bird,"play",i);
         };
-        parts.push(h("section",null,h("small",null,powerName(b)+" · "+B.HOMES[b.home].name+" · pole "+(row(s,b.home).indexOf(b)+1)),title(b.name),
+        parts.push(h("section",{class:"next-power "+b.power},
+          h("strong",null,"Moc "+(s.queue.indexOf(q)+1)+" z "+s.queue.length),
+          h("small",null,powerName(b)+" · "+B.HOMES[b.home].name+" · pole "+(row(s,b.home).indexOf(b)+1)),title(b.name),
           note(powerHint(b)),
           extraHome(s) ? h("div",null,
             ...(row(s,b.home).length>=5?[note("Siedlisko pełne")]:[
@@ -286,12 +295,14 @@ export function companionView(standalone=false) {
         parts.push(button(label,()=>commit(next),"on"));
       }
     } else parts.push(note("Sprawdź cele, bonusy i pozostałe punkty w porównaniu z PC."));
+    const actions=parts.splice(1);
     if(s.phase!=="end" && s.phase!=="final") {
       const stock=pantry(s);
-      if(s.phase==="action" && s.log.at(-1)?.endsWith("· Las")) parts.splice(2,0,stock);
+      if(s.phase==="action" && s.log.at(-1)?.endsWith("· Las")) actions.splice(1,0,stock);
       else parts.push(stock);
       if(s.phase==="round" && s.nectar) parts.push(note("Po zakończeniu rundy niewydany nektar zniknie."));
     }
+    const tools=parts.splice(1);
     const bonus=smallBirds(s);
     if(s.smallBirdBonus){
       const progress=h("progress",{max:bonus.max,value:Math.min(bonus.max,bonus.count),"aria-label":"Ptaki warte mniej niż 4 punkty"});
@@ -309,7 +320,7 @@ export function companionView(standalone=false) {
     parts.push(title("Moja plansza"),note(s.birds.length?"Dotknij ptaka, żeby wpisać jaja, zapasy i wsunięte karty.":"Tu pojawią się zagrane ptaki."));
     for(const home of B.IDS) {
       const birds=row(s,home);
-      if(birds.length) parts.push(h("section",null,h("small",null,B.HOMES[home].name),birds.map(b=>button(b.name+" · "+powerName(b)+" · "+b.points+" p.  /  🥚 "+b.eggs+"  🌾 "+b.food+"  🃏 "+b.tucked,()=>edit({...b},s.birds.indexOf(b))))));
+      if(birds.length) parts.push(h("section",null,h("small",null,B.HOMES[home].name),h("div",{class:"bird-grid"},birds.map(b=>birdTile(s,b)))));
     }
     } else parts.push(button("Dopasuj dodatki, rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
     if(s.phase!=="action" && s.phase!=="between") parts.push(button("Uzupełnij planszę",()=>edit(blank(),"add")));
@@ -318,7 +329,11 @@ export function companionView(standalone=false) {
     const undo=button("↶ Cofnij",()=>{history.pop();save();});
     undo.disabled=history.length<2;
     parts.push(line(undo,button("Nowa partia",()=>setup())));
-    page(...parts);
+    const [strip,...extras]=parts;
+    if(!actions.length) actions.push(...extras.splice(0,1));
+    page(strip,...tools,h("div",{class:"cp-layout"},
+      h("div",{class:"cp-actions"},actions),
+      h("div",{class:"cp-side"},extras)));
   }
   draw();
   return root;

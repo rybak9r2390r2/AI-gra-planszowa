@@ -609,3 +609,76 @@ body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#
  .cp .bird-tile span:last-child {grid-column:2;grid-row:1/3;max-width:70px}
  .cp .bird-tile b {font-size:.92rem}
 }
+
+/* Dziennik przy planszy */
+.cp.dashboard {max-width:1060px;gap:12px;padding:16px clamp(12px,2vw,26px) 36px}
+.cp.dashboard>.cp-line:first-child {padding-bottom:0;border:0}
+.cp-layout,.cp-actions,.cp-side {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.cp .round-strip {isolation:isolate;position:relative;overflow:hidden;background:linear-gradient(110deg,#103638,#2a665c 65%,#437d70)}
+.cp .round-strip::before {content:"";position:absolute;inset:0;z-index:-1;background:center bottom / cover no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 150'%3E%3Ccircle cx='586' cy='68' r='42' fill='%23ffdc91'/%3E%3Cpath fill='%237db7a1' d='M0 125L304 52 365 86 431 63 510 92 655 46 710 70 801 21 900 81V150H0Z'/%3E%3Cpath fill='%231a4943' d='M0 146L345 82 492 121 675 76 730 91 900 38V150H0Z'/%3E%3Cpath fill='%230e3435' d='M0 150Q330 110 492 133T900 70V150Z M502 32q17 0 24 11 10-10 28-7-17 1-28 15-9-13-24-19M560 18q11 0 17 7 6-7 19-6-12 2-19 12-6-8-17-13'/%3E%3C/svg%3E");mask-image:linear-gradient(90deg,transparent 23%,black 55%,black 74%,transparent 99%)}
+.cp .round-strip .cp-line {text-shadow:0 1px 3px #103638}
+.cp .round-strip button {text-shadow:none}
+.cp section.pantry {padding:0;background:transparent}
+.cp .food-bar {display:flex;align-items:center;justify-content:space-around;gap:4px;padding:6px;background:#fffdf6;border-color:#d6dccd;font-variant-numeric:tabular-nums}
+.cp .food-bar>span {white-space:nowrap;color:#526664}
+.cp .food-bar .owned {color:#143f36;background:#e2edde;border-radius:8px;padding:4px}
+.cp .food-bar .edit-food {color:#225448;font-size:.81rem;text-decoration:underline}
+.cp .food-choice {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:6px}
+.cp .next-power {background:#fffaf0;border:1px solid #dbcdb8;border-left:6px solid #965732}
+.cp .next-power.pink {background:#fff1f6;border-left-color:#a93065}
+.cp .next-power>strong {color:#744524}
+.cp .next-power.pink>strong {color:#90204f}
+.cp .cp-side {min-width:0}
+.cp .cp-side details {background:#eeefe6;border-radius:12px}
+.cp .cp-actions>.on {background:#194f44;min-height:50px;font-size:1.04rem}
+@media(min-width:840px){
+ .cp-layout {grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);gap:20px}
+ .cp .habitat button:is(.las,.laka,.woda) {padding:15px 18px}
+ .cp .cp-side {border-left:1px solid #ccd8cd;padding-left:18px}
+ .cp .round-strip {padding:18px 22px}
+}
+@media(max-width:839px){
+ .cp.dashboard {max-width:650px}
+ .cp .food-name {display:none}
+ .cp .round-strip::before {opacity:.23;mask-image:linear-gradient(90deg,transparent,black)}
+ .cp .food-bar .edit-food {font-size:0}
+ .cp .food-bar .edit-food::after {content:"✎";font-size:1.25rem}
+ .cp .food-bar {font-size:clamp(.78rem,3.8vw,.95rem);gap:1px;padding:3px}
+ .cp .food-bar .owned {padding:2px}
+}
+.cp .pantry {container-type:inline-size;grid-template-columns:minmax(0,1fr)}
+.cp .food-bar {flex-wrap:wrap}
+@container(max-width:850px){
+ .cp .food-name {display:none}
+}
+@container(max-width:470px){
+ .cp .food-bar .edit-food {font-size:0}
+ .cp .food-bar .edit-food::after {content:"✎";font-size:1.25rem}
+}
+.cp .cp-actions .food-choice button {padding-inline:6px;font-size:.88rem}
+.cp .cp-side section,.cp .next-power {grid-template-columns:minmax(0,1fr)}
+.cp .cp-side .cp-line,.cp .next-power .cp-line {flex-wrap:wrap}
+.cp .cp-side .cp-line:first-child {padding-bottom:0;border-bottom:0}
+.cp .next-power .cp-line button {flex:1 1 115px;text-align:center}
+.cp .cp-side .bird-grid {grid-template-columns:minmax(0,1fr);padding:0}
+.cp .cp-side .bird-tile {grid-template-columns:1fr auto;align-items:center;gap:3px}
+.cp .cp-side .bird-tile span:last-child {grid-column:2;grid-row:1/3}
+.cp .bird-tile {align-content:start}
+.cp .cp-side .bird-tile.active-power {outline:2px solid #996527;background:#fff3ce}
+@media(min-width:840px){
+ .cp .round-strip::before {background-position:center 36%}
+ .cp.dashboard {gap:10px;padding-top:10px}
+ .cp .round-strip {padding-block:12px;gap:8px}
+ .cp .habitat button:is(.las,.laka,.woda) {padding-block:11px}
+ .cp .bird-tile {padding:8px}
+}
+.cp section.next-power .cp-line button:first-child {flex:2 1 152px;text-align:center}
+.cp .next-power .cp-line button:last-child {flex:1 1 72px}
+@media(max-width:390px){
+ .cp .food-choice {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cp .cp-actions .food-choice button {font-size:.8rem;padding-inline:2px}
+ .cp .pantry p {font-size:.82rem}
+ .cp .round-strip {padding:10px;gap:7px}
+ .cp .round-strip h2 {font-size:1.04rem}
+ .cp .round-strip .cp-line {gap:4px}
+}
