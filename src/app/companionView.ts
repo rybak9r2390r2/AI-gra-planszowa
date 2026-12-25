@@ -206,7 +206,7 @@ export function companionView(standalone=false) {
     }));
     const parts:HTMLElement[]=[line(title(names[s.phase]),button(total(s)+" pkt · porównaj",()=>compare())),
       note("Runda "+s.round+" / 4   ·   Pozostałe ruchy "+s.left+" / "+B.ROUNDS[s.round-1]+"   ·   "+(s.ocean?"Oceania":"Podstawowa"))];
-    if(s.deck) parts.push(h("details",null,h("summary",null,"Zestawy · "+size(s.deck).birds+" kart ptaków"),note(s.deck.selected.map(id=>sets[id][0]).join(", ")),s.deck.selected.includes("base")?note(s.deck.ravens?"Oba kruki w talii":"Bez obu kruków"):null));
+
     const drawing=s.phase==="action" && s.log.at(-1)?.endsWith("· Mokradła");
     if(s.phase==="turn") {
       parts.push(button("＋ Zagraj ptaka",()=>{
@@ -217,7 +217,16 @@ export function companionView(standalone=false) {
         const birds=row(s,home), powers=birds.filter(b=>b.power==="brown").length;
         const field=(s.ocean?B.OCEANIA:B.BASE)[home][birds.length];
         const gain=s.ocean && home==="woda" && birds.length===0 ? "Dobierz 1 kartę" : home==="laka" && !s.birds.length ? "Brak zapisanych ptaków" : field.gain?B.HOMES[home].get(field.gain):"Sprawdź pole "+(birds.length+1)+" na PC";
-        parts.push(button(B.HOMES[home].name+"  ·  "+gain+(powers?"  ·  moce "+powers:""),()=>commit(play(s,home)),home));
+        const action=button("",()=>commit(play(s,home)),home);
+        const symbol=h("span",{"aria-hidden":"true",class:"habitat-icon"});
+        const paths={
+          las:'<path d="M12 2 5 12h3l-5 7h18l-5-7h3z"/><path d="M12 19v3"/>',
+          laka:'<circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+          woda:'<path d="M2 8q2.5 3 5 0t5 0 5 0 5 0M2 13q2.5 3 5 0t5 0 5 0 5 0M2 18q2.5 3 5 0t5 0 5 0 5 0"/>'
+        };
+        symbol.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+paths[home]+'</svg>';
+        action.append(symbol,h("b",null,B.HOMES[home].name),h("span",{hidden:true},"  ·  "),h("span",{class:"habitat-gain"},gain+(powers?"  ·  moce "+powers:"")));
+        parts.push(action);
       }
       parts.push(button("Dopasuj dodatki, rundę i ruchy",()=>setup(s.ocean,s.round,s.left,true)));
     } else if(s.phase!=="end") {
@@ -286,6 +295,7 @@ export function companionView(standalone=false) {
       if(birds.length) parts.push(h("section",null,h("small",null,B.HOMES[home].name),birds.map(b=>button(b.name+" · "+powerName(b)+" · "+b.points+" p.  /  🥚 "+b.eggs+"  🌾 "+b.food+"  🃏 "+b.tucked,()=>edit({...b},s.birds.indexOf(b))))));
     }
     if(s.phase!=="action" && s.phase!=="between") parts.push(button("Uzupełnij planszę",()=>edit(blank(),"add")));
+    if(s.deck) parts.push(h("details",null,h("summary",null,"Zestawy · "+size(s.deck).birds+" kart ptaków"),note(s.deck.selected.map(id=>sets[id][0]).join(", ")),s.deck.selected.includes("base")?note(s.deck.ravens?"Oba kruki w talii":"Bez obu kruków"):null));
     if(s.log.length) parts.push(h("details",null,h("summary",null,"Ostatnio · "+log[log.length-1]),log.map(note)));
     const undo=button("↶ Cofnij",()=>{history.pop();save();});
     undo.disabled=history.length<2;

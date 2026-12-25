@@ -8,6 +8,7 @@ import { fmtPoints, playersLabel, summarize } from "./format.ts";
 import * as M from "./match.ts";
 import { resumeHref } from "./flowController.ts";
 import { GUIDES } from "../games/guides.ts";
+import { birdBanner } from "./birdBanner.ts";
 import { guideTile } from "./guideView.ts";
 
 const MANUAL_STEP: Pick<Row, "id" | "label" | "hint"> = {
@@ -37,8 +38,10 @@ export function homeView(app: App): HTMLElement {
   const s = app.settings;
   return h(
     "main",
-    { class: "page" },
-    header(app, "Kalkulator punktów"),
+    { class: "page lobby" },
+    header(app, "Przy stole", undefined, h("div",{class:"lobby-tools"},
+      h("a",{href:"#/import-data"},"Importuj"),
+      h("a",{href:"#/ai/new",class:"btn accent small","data-testid":"add-game"},"＋ Dodaj grę"))),
     active.length
       ? h(
           "section",
@@ -58,14 +61,17 @@ export function homeView(app: App): HTMLElement {
     h(
       "section",
       null,
-      h("h2", null, "Zagraj z przewodnikiem"),
+      h("a",{class:"bird-banner",href:"#/companion"},birdBanner(),
+        h("div",{class:"banner-copy"},h("small",null,"ASYSTENT PARTII"),h("strong",null,"Na Skrzydłach"),
+        h("p",null,"Śledź ruchy, aktywacje i punkty podczas gry na PC."),
+        h("b",null,"Moja partia  →"))),
+      h("h2", null, "Graj z przewodnikiem"),
       h("div", { class: "g-tiles" }, GUIDES.map(guideTile)),
-      h("a", { class: "setting", href: "#/companion" }, h("b", null, "Na Skrzydłach · gram na komputerze"), "Moja partia →"),
     ),
     h(
       "section",
       null,
-      h("div", { class: "section-head" }, h("h2", null, "Biblioteka gier"), h("a", { class: "btn accent small", href: "#/ai/new", "data-testid": "add-game" }, "✨ Dodaj grę")),
+      h("h2", null, "Biblioteka gier"),
       h(
         "div",
         { class: "grid" },
@@ -126,7 +132,7 @@ export function homeView(app: App): HTMLElement {
       settingToggle("Ciemny motyw", s.theme === "dark", (v) => app.saveSettings({ ...s, theme: v ? "dark" : "light" })),
       h("a", { class: "setting", href: "#/nfc", "data-testid": "open-nfc" }, h("span", null, "Test naklejek NFC"), h("span", { class: "muted" }, "→")),
     ),
-    h("footer", { class: "muted small center" }, app.ui.offlineReady ? "✓ Działa offline" : "Przygotowywanie trybu offline…"),
+    h("footer", { class: "muted small center" }, location.protocol==="file:" ? "Wersja lokalna · zapis w tej przeglądarce" : app.ui.offlineReady ? "✓ Działa offline" : "Przygotowywanie trybu offline…"),
   );
 }
 
