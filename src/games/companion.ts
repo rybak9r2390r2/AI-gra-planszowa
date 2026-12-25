@@ -13,6 +13,7 @@ export interface State {
   nectar?: number;
   supplies?: Partial<Record<Food,number>>;
   picked?: Food[];
+  laid?: number;
   ocean: boolean; round: number; left: number; birds: Bird[]; phase: Phase;
   queue: Reminder[]; goals: number[]; bonus: number; extra: number; log: string[];
 }
@@ -33,7 +34,7 @@ function enter(s: State, phase: Phase, power: Power, home?: Home): State {
 }
 export function play(s: State, action: Home | Bird): State {
   if (s.phase !== "turn") throw Error("Dokończ ruch");
-  const next = { ...s, picked:action==="las"?[]:undefined, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
+  const next = { ...s, laid:action==="laka"?0:undefined, picked:action==="las"?[]:undefined, left: s.left-1, log: [...s.log, "R"+s.round+" · "+(typeof action === "string" ? B.HOMES[action].name : action.name)] };
   if (typeof action === "string") return enter(next,"action","brown",action);
   if (row(s,action.home).length >= 5) throw Error("Brak miejsca");
   return { ...next, phase: "action", birds: [...s.birds, action], queue: reminders(action.power === "white" ? [s.birds.length] : []) };
@@ -83,4 +84,24 @@ export function setFood(s:State,k:Food,n:number):State {
 export function collect(s:State,k:Food):State {
   if(s.phase!=="action" || !s.log.at(-1)?.endsWith("· Las")) throw Error("Wybierz las");
   return {...setFood(s,k,amount(s,k)+1),picked:[...s.picked??[],k]};
+}
+
+export function meadowLeft(s:State) {
+  if(s.phase!=="action" || !s.log.at(-1)?.endsWith("· Łąka")) return 0;
+  return (s.ocean?B.OCEANIA:B.BASE).laka[row(s,"laka").length].gain-(s.laid??0);
+}
+export function eggSpace(b:Bird) {
+  const capacity=isIndigo(b)?3:givesNectar(b)?2:Infinity;
+  return Math.max(0,capacity-b.eggs);
+}
+export function lay(s:State,index:number,n=1):State {
+  const b=s.birds[index];
+  if(!b || !Number.isInteger(n) || n<1 || n>eggSpace(b) || n>meadowLeft(s)) throw Error("Sprawdź liczbę jaj");
+  return {...s,laid:(s.laid??0)+n,birds:s.birds.map((x,i)=>i===index?{...x,eggs:x.eggs+n}:x)};
+}
+export function indigoFood(s:State,k:"worm"|"fruit"):State {
+  const q=s.queue.find(x=>x.status==="pending");
+  if(s.phase!=="action" || !q || !isIndigo(s.birds[q.target]) || s.birds[q.target].power!=="brown")
+    throw Error("Brak aktywnej mocy Łuszczyka");
+  return resolve(setFood(s,k,amount(s,k)+1),true);
 }

@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { start, advance, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
+import { start, advance, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
 import type { Bird, State } from "../src/games/companion.ts";
 const bird: Bird = { name:"A", power:"brown", home:"las", points:2, eggs:1, tucked:2, food:1 };
 it("26 własnych ruchów bez wpisywania akcji botów",()=>{
@@ -81,4 +81,21 @@ it("Karmnik i łąka w tej samej rundzie",()=>{
   assert.equal(meadow.queue.length,0);
   assert.match(powerHint(meadow.birds[0]),/karmniku/);
   assert.throws(()=>collect(meadow,"grain"));
+});
+
+it("Dwa jaja i jeden pokarm z mocy Łuszczyka kosztują jeden ruch",()=>{
+  const b:Bird={...bird,name:"Łuszczyk Indygowy",points:5,home:"laka",eggs:0,food:0,tucked:0};
+  const action=play({...start(true,1,3),birds:[{...b,name:"Dziwogon włochaty",home:"las",power:"pink",points:1},b]},"laka");
+  const eggs=lay(action,1,2);
+  assert.throws(()=>lay(eggs,0));
+  assert.equal(action.birds[1].eggs,0);
+  for(const k of ["worm","fruit"] as const){
+    const done=indigoFood(eggs,k);
+    assert.equal(amount(done,k),1);
+    assert.equal(done.left,2);
+    assert.equal(total(done),8);
+    assert.throws(()=>indigoFood(done,k));
+    assert.equal(advance(done).queue.length,1);
+  }
+  assert.equal(amount(resolve(eggs,false),"fruit"),0);
 });

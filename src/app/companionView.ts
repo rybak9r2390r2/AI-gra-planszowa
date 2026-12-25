@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { advance, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, playFromHand, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { advance, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, playFromHand, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -199,11 +199,22 @@ export function companionView(standalone=false) {
       else if(s.phase==="action") parts.push(note(log.at(-1)!));
       if(s.phase==="between") parts.push(note("Obserwuj ruchy rywali. Gdy wróci Twoja kolej, wybierz „Moja kolej”, jeśli masz jeszcze ruchy."));
       if(s.phase==="round") parts.push(note("Sprawdź moce końca rundy. Punkty za cel wpisz w „porównaj”."));
+      const remaining=meadowLeft(s);
+      if(remaining>0 && s.birds.length) {
+        const panel=h("section",null,title("Złóż jaja · pozostało "+remaining),note("Wybierz kartę dla każdego jaja. Jeśli jaja są już wpisane, przejdź do mocy lub zakończ ruch."));
+        s.birds.forEach((bird,i)=>{
+          const n=Math.min(remaining,eggSpace(bird));
+          const one=button(bird.name+" · 🥚 "+bird.eggs+(n?" · +1":" · pełne"),()=>commit(lay(s,i)));
+          one.disabled=!n;
+          panel.append(line(one,...(n>1?[button("+"+n+" 🥚",()=>commit(lay(s,i,n)),"on")]:[])));
+        });
+        parts.push(panel);
+      }
       if(q) {
         const b=s.birds[q.target];
         parts.push(h("section",null,h("small",null,powerName(b)+" · "+B.HOMES[b.home].name+" · pole "+(row(s,b.home).indexOf(b)+1)),title(b.name),
           note(powerHint(b)),
-          line(button(s.phase==="between" && givesNectar(b)?"Weź 1 nektar":"Wykorzystano",()=>commit(resolve(s,true)),"on"),button("Pomiń",()=>commit(resolve(s,false))))));
+          isIndigo(b) && b.power==="brown" ? line(button("Weź 🍒 owoc",()=>commit(indigoFood(s,"fruit")),"on"),button("Weź 🐛 bezkręgowca",()=>commit(indigoFood(s,"worm")),"on"),button("Pomiń",()=>commit(resolve(s,false)))) : line(button(s.phase==="between" && givesNectar(b)?"Weź 1 nektar":"Wykorzystano",()=>commit(resolve(s,true)),"on"),button("Pomiń",()=>commit(resolve(s,false))))));
       }
       if(!q||s.phase==="between") {
         const after=advance(s);
