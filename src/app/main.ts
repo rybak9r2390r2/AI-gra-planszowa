@@ -37,7 +37,7 @@ import { findGuide } from "../games/guides.ts";
 import type { GuideSpec } from "../games/guideTypes.ts";
 import { context, restoreGuide, startGuide } from "./guide.ts";
 import type { GuideState } from "./guide.ts";
-import { guideView } from "./guideView.ts";
+import { closeTable, guideView } from "./guideView.ts";
 import type { FlowEvent, FlowState } from "../engine/index.ts";
 
 type Route =
@@ -130,6 +130,7 @@ interface Ui {
 
 /** Przewodnik: state = null oznacza ekran wyboru graczy i wariantu. */
 interface GuideUi {
+  basic?: boolean;
   spec: GuideSpec;
   state: GuideState | null;
   names: string[];
@@ -315,7 +316,7 @@ export class App {
         }
         await this.saving;
         const state = restoreGuide(spec, await this.db.getGuide(spec.id));
-        this.ui.guide = { spec, state, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null, peek: null };
+        this.ui.guide = { spec, state, basic:!!state?.pos.vars.basic, names: [...(state?.players ?? ["", ""])], choice: state?.choice ?? spec.choice.initial, sheet: null, peek: null };
       } else if (route.name !== "nfc" && route.name !== "companion") {
         const m = await this.db.getMatch(route.matchId);
         if (!m) {
@@ -396,6 +397,7 @@ export class App {
   }
 
   private drawNow(): void {
+    if(this.route.name!=="guide") closeTable();
     const focus = this.captureFocus();
     document.documentElement.dataset.theme = this.settings.theme;
     const scrollY = window.scrollY;
@@ -1316,7 +1318,9 @@ export class App {
 
   startGuide(skipSetup: boolean): void {
     const g = this.ui.guide!;
-    this.setGuide(startGuide(g.spec, g.names, g.choice, skipSetup));
+    const state=startGuide(g.spec, g.names, g.choice, skipSetup);
+    if(g.basic && g.spec.id==="wingspan") state.pos.vars.basic=1;
+    this.setGuide(state);
   }
 
   /** Koniec gry z punktami: kalkulator z tymi samymi osobami, a gdy część punktów jest znana, od razu arkusz. */
@@ -1328,9 +1332,9 @@ export class App {
     const game = g.spec.end.game(c);
     const names = [...g.state.players, ...(rival && g.state.players.length === 1 ? [rival] : [])];
     const fill = g.spec.end.fill?.(c);
-    const replay = { gameId: game, names, selected: fill?.patches, inputs: fill?.inputs };
+    const replay = { gameId: game, names, selected: fill?.patches, inputs: c.v("basic") ? undefined : fill?.inputs };
     this.replay = replay;
-    if (fill) {
+    if (fill && !c.v("basic")) {
       await this.prepareSetup(game);
       await this.startMatch(false);
       if (!this.ui.setup?.error) return;

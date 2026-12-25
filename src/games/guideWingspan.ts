@@ -182,7 +182,21 @@ export const wingspanGuide: GuideSpec = {
       options: [{ label: "Zaczynamy!", go: "turn" }],
     }),
     // ---------- tura ----------
+    simple: (c) => {
+      const action=c.v("action");
+      const home=IDS[action-1];
+      return {stage:"act",title:action?HOMES[home].name:"Zagraj ptaka",icon:action?HOMES[home].icon:"h_wing",
+        lines:action?[
+          ["Weź jedzenie z karmnika","Złóż jaja na ptakach","Dobierz karty"][action-1]+" według pierwszego wolnego pola.",
+          "Sprawdź wymianę na polu, potem aktywuj brązowe moce od prawej do lewej."
+        ]:["Wybierz dozwolone siedlisko i pierwsze wolne pole.","Zapłać jedzenie z karty i jaja z kolumny. Połóż ptaka i sprawdź jego białą moc."],
+        alert:"Pozostali gracze sprawdzają różowe moce.",options:[{label:"Koniec tury",go:"next"}]};
+    },
     turn: (c) => {
+      if(c.v("basic")) return {stage:"turn",title:"Co robisz?",icon:"bird",options:
+        ["Zagraj ptaka","Zdobądź jedzenie","Złóż jaja","Dobierz karty"].map((label,action)=>({
+          label,icon:action?HOMES[IDS[action-1]].icon:"h_wing",go:"simple",set:{action}
+        }))};
       const homes = IDS.map((x): GuideOption => ({ label: HOMES[x].name, sub: gainShort(c, x), go: x, icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, c.player), set: { pole: count(c, x) } }));
       return {
         stage: "turn",
@@ -275,6 +289,9 @@ export const wingspanGuide: GuideSpec = {
     // ---------- koniec rundy ----------
     round_end: (c) => {
       if (c.turn === 0) return "turn";
+      if(c.v("basic")) return {stage:"round",everyone:true,icon:"flag",title:"Koniec rundy "+c.round,
+        lines:["Sprawdźcie turkusowe moce. Zdejmijcie kostki i rozliczcie cel rundy na planszy.",...(c.round===4?["Sprawdźcie żółte moce końca gry."]:[])],
+        options:[{label:"Gotowe",go:"fresh"}]};
       const teal = owners(c, "teal", c.names.map((_, p) => p));
       return {
         stage: "round",

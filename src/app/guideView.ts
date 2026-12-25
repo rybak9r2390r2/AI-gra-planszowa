@@ -8,6 +8,8 @@ import type { App } from "./main.ts";
 
 export function guideView(app: App): HTMLElement {
   const { spec, state } = app.ui.guide!;
+  if(!state || !spec.team || state.pos.vars.basic) closeTable();
+  else if(tv && !tv.closed) updateTable(spec,state);
   if (!state) return startView(app, spec);
   return state.end ? endView(app, spec, state) : stepView(app, spec, state);
 }
@@ -33,6 +35,19 @@ function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[
       { class: "g-top" },
       h("a", { class: "g-round", href: "#/", "aria-label": "Wstecz" }, "←"),
       top,
+      spec.id==="wingspan" && app.ui.guide?.state ? h("button",{class:"g-chip",type:"button",onclick:()=>{
+        const state=app.ui.guide!.state!;
+        const box=h("dialog",{class:"mode-dialog"},h("h2",null,state.pos.vars.basic?"Tylko instrukcja":"Asystent przy stole"),
+          h("p",null,"Telefon prowadzi turę. W asystencie wybierz Okno TV i przenieś je na drugi ekran tego samego urządzenia."),
+          h("button",{class:"btn accent wide",onclick:()=>box.close()},"Wróć do partii"),
+          h("a",{class:"btn wide",href:"#/companion",onclick:()=>box.close()},"Osobny dziennik PC"),
+          h("button",{class:"btn wide",onclick:()=>{
+            if(!window.confirm("Zakończyć bieżącą partię przy stole i usunąć jej zapis?")) return;
+            box.close(); app.newGuide();
+          }},"Nowa partia i wybór trybu"));
+        box.onclose=()=>box.remove();
+        document.body.append(box);box.showModal();
+      }},"Tryb") : null,
       app.ui.updateReady ? h("button", { type: "button", class: "g-chip", onclick: () => app.applyUpdate() }, "Aktualizuj") : null,
     ),
     h("div", { class: "g-body" }, body),
@@ -57,6 +72,11 @@ function startView(app: App, spec: GuideSpec): HTMLElement {
     null,
     [
       h("div", { class: "g-hero" }, h("h1", null, spec.title), h("p", null, spec.subtitle)),
+      spec.id==="wingspan" ? h("section",{class:"g-card left mode-select"},h("h2",null,"Jak gracie?"),
+        ...[true,false].map(basic=>h("button",{type:"button","aria-pressed":String(!!g.basic===basic),onclick:()=>{g.basic=basic;rerender();}},
+          h("b",null,basic?"Tylko instrukcja":"Asystent przy stole"),
+          h("span",null,basic?"Telefon podpowiada kolejne kroki i przekazuje turę.":"Plansze, moce i punkty za ptaki i cele. Okno TV na drugim ekranie komputera."))),
+        h("a",{href:"#/companion"},"Gram na PC · osobny dziennik →")) : null,
       h(
         "section",
         { class: "g-card left" },
@@ -211,6 +231,8 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
     h("div", null, h("b", null, setup ? "Przygotowanie" : spec.simultaneous ? `Runda ${s.pos.turn + 1} z ${spec.simultaneous}` : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : cubes && !everyone ? `Runda ${c.round + 1} z ${cubes.length} · zostało: ${c.left}` : spec.stages[stage].label)),
   );
   const run: Go = (o) => app.setGuide(G.advance(spec, s, o));
+  const assist=!!spec.team && !s.pos.vars.basic && !setup;
+  const remote=!!(assist && tv && !tv.closed);
   const panels = step.options.some((o) => o.tone);
   const pics = step.options.length > 2;
   return h(
@@ -221,11 +243,11 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
       spec,
       top,
       [
-        spec.team && !setup ? teamBar(app, spec, s, everyone ? null : player) : null,
+        assist && !remote ? teamBar(app, spec, s, everyone ? null : player) : null,
         h("div", { class: `g-dots ${cubes && !setup ? "cubes" : ""}`, "aria-hidden": "true" }, Array.from({ length: steps }, (_, i) => h("i", { class: i === at ? "on" : i < at ? "done" : "" }))),
         G.lastRound(s) ? h("p", { class: "g-banner" }, spec.end.kind === "score" ? "Ostatnie tury!" : "Ostatnia runda!") : null,
         panels
-          ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(o, run))))
+          ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(remote?{...o,slots:undefined}:o, run))))
           : stepCard(step, s.pos.step, run),
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
         status.length ? h("ul", { class: `g-status n${status.length}`, "aria-label": "Ile zostało" }, status.map((x) => h("li", { class: x.low ? "low" : "", title: x.label }, icon(x.icon), h("b", null, x.value), h("span", null, x.label)))) : null,
@@ -245,6 +267,18 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           "div",
           { class: "g-tools" },
           h("button", { type: "button", "data-testid": "guide-back", disabled: !s.trail.length, onclick: () => app.setGuide(G.back(spec, s)) }, "↶ Cofnij"),
+          assist ? h("button",{type:"button","data-testid":"guide-tv",onclick:()=>{
+            if(remote) closeTable();
+            else {
+              tv=window.open("","_blank","popup,width=1240,height=800");
+              if(!tv){app.toast("Zezwól na otwarcie okna TV w przeglądarce.");return;}
+              tv.document.title="Stół · "+spec.title;
+              document.querySelectorAll('style,link[rel="stylesheet"]').forEach(el=>tv!.document.head.appendChild(el.cloneNode(true)));
+              const opened=tv;
+              tv.addEventListener("pagehide",()=>{if(tv===opened){tv=null;app.render();}});
+            }
+            app.render();
+          }},remote?"Odłącz TV":"Okno TV") : null,
           setup
             ? h("button", { type: "button", "data-testid": "guide-skip", onclick: () => app.setGuide(G.advance(spec, s, { go: spec.rounds?.start ?? spec.turnStart })) }, "Pomiń")
             : [
@@ -254,7 +288,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
         ),
       ],
       step.scene,
-      spec.team && !setup ? tableView(app, spec, s, everyone ? null : player) : null,
+      assist && !remote ? tableView(app, spec, s, everyone ? null : player) : null,
     ),
     g.sheet === null ? null : rulesSheet(app, spec, s, g.sheet),
     g.peek === null || !spec.team ? null : peekSheet(app, spec, s, g.peek),
@@ -302,8 +336,8 @@ function endView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
         tools("↶ Jeszcze nie"),
       ]);
     }
-    const note = end.note(c);
-    return shell(app, spec, null, [h("section", { class: "g-card" }, icon("star", "g-medal"), h("h2", null, end.title), h("ol", null, end.score(c).map((l) => h("li", null, l))), note ? h("p", { class: "g-note" }, note) : null)], [
+    const note = c.v("basic") ? "Wpiszcie punkty za ptaki i cele w arkuszu." : end.note(c);
+    return shell(app, spec, null, [h("section", { class: "g-card" }, icon("star", "g-medal"), h("h2", null, c.v("basic")?"Punktacja":end.title), h("ol", null, end.score(c).map((l) => h("li", null, l))), note ? h("p", { class: "g-note" }, note) : null)], [
       btn("Policz punkty", () => app.scoreGuide(), { class: "main", "data-testid": "guide-score" }),
       h("div", { class: "g-tools" }, h("button", { type: "button", "data-testid": "guide-back", onclick: set(G.back(spec, s)) }, "↶ Cofnij"), h("button", { type: "button", "data-testid": "guide-new", onclick: () => app.newGuide() }, "Nowa gra")),
     ]);
@@ -361,4 +395,31 @@ function endView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
     ],
     [btn("Nowa gra", () => app.newGuide(), { class: "main", "data-testid": "guide-new" }), tools("↶ Cofnij")],
   );
+}
+
+let tv:Window|null=null;
+export function closeTable(){
+  const opened=tv;
+  tv=null;
+  if(opened && !opened.closed) opened.close();
+}
+function updateTable(spec:GuideSpec,s:GuideState){
+  if(!tv || tv.closed || !spec.team) return;
+  const c=G.context(spec,s);
+  const step=s.end?null:G.currentStep(spec,s);
+  const now=step?.stage && !step.everyone && step.stage!=="round"?c.player:null;
+  const heading=s.end?"Punktacja":now===null?"Wszyscy":s.players[now];
+  const cards=s.players.map((name,p)=>h("section",{class:p===now?"active":""},
+    h("header",null,avatar(name,p),h("b",null,name),h("strong",null,spec.team!.points(c,p)+" pkt")),
+    spec.team!.board(c,p).map(o=>panel({...o,slots:o.slots?.map(x=>({...x,tap:undefined}))},()=>{}))));
+  const track=now===null?null:h("div",{class:"tv-cubes"},
+    h("span",null,"Pozostałe ruchy · "+c.left),
+    Array.from({length:c.left},()=>h("i")));
+  const screen=h("main",{class:"guide g-"+spec.theme+" tv-screen"},
+    h("header",null,h("span",null,spec.title+" · Runda "+Math.min(c.round+(step?.stage==="round" && s.pos.step!=="fresh"?0:1),4)+" / 4"),
+      h("strong",null,heading),h("span",null,step?.title??"Koniec gry")),
+    track,
+    h("div",{class:"tv-boards",style:"--cols:"+Math.max(2,Math.ceil(s.players.length/2))},cards),
+    h("footer",null,spec.team.note));
+  try { if(tv.location.href!=="about:blank"){tv=null;return;} tv.document.body.replaceChildren(screen); } catch { tv=null; }
 }

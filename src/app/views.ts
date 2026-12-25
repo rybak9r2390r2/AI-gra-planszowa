@@ -61,12 +61,12 @@ export function homeView(app: App): HTMLElement {
     h(
       "section",
       null,
-      h("a",{class:"bird-banner",href:"#/companion"},birdBanner(),
-        h("div",{class:"banner-copy"},h("small",null,"ASYSTENT PARTII"),h("strong",null,"Na Skrzydłach"),
-        h("p",null,"Śledź ruchy, aktywacje i punkty podczas gry na PC."),
-        h("b",null,"Moja partia  →"))),
-      h("h2", null, "Graj z przewodnikiem"),
-      h("div", { class: "g-tiles" }, GUIDES.map(guideTile)),
+      h("a",{class:"bird-banner",href:"#/guide/wingspan","data-guide":"wingspan"},birdBanner(),
+        h("div",{class:"banner-copy"},h("small",null,"GRA PRZY STOLE"),h("strong",null,"Na Skrzydłach"),
+        h("p",null,"Instrukcja, asystent z planszami graczy lub dziennik partii na PC."),
+        h("b",null,"Otwórz grę  →"))),
+      h("h2", null, "Pozostałe przewodniki"),
+      h("div", { class: "g-tiles" }, GUIDES.filter(g=>g.id!=="wingspan").map(guideTile)),
     ),
     h(
       "section",

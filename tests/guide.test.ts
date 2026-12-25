@@ -39,6 +39,7 @@ describe("Przewodnik: dane gier", () => {
       for (let n = spec.players.min; n <= spec.players.max; n++) {
         for (const c of spec.choice.options) {
           let s = G.startGuide(spec, Array(n).fill(""), c.value);
+          if(spec===W) s.pos.vars.basic=1;
           for (let i = 0; i < 1200; i++) {
             if (s.end) s = G.startGuide(spec, Array(n).fill(""), c.value, true);
             const step = G.currentStep(spec, s);
@@ -400,4 +401,23 @@ describe("Przewodnik: zapis", () => {
   });
 
   it("adres ekranu", () => assert.deepEqual(parseRoute("#/guide/runedar"), { name: "guide", guideId: "runedar" }));
+});
+
+it("Sama instrukcja · dwie osoby, cztery rundy bez przepisywania kart",()=>{
+  let s=G.startGuide(W,["Ola","Jan"],2);
+  s.pos.vars.basic=1;
+  let actions=0;
+  for(let i=0;i<180&&!s.end;i++){
+    const step=G.currentStep(W,s);
+    assert.ok(!["place","power","goal"].includes(s.pos.step));
+    const o=s.pos.step==="turn"?step.options[actions++%4]:step.options[0];
+    const next=G.advance(W,s,o);
+    if(s.pos.step==="simple"){
+      assert.equal(next.pos.turn,s.pos.turn+1);
+      assert.deepEqual(G.back(W,next).pos,s.pos);
+    }
+    s=G.restoreGuide(W,JSON.parse(JSON.stringify(next)))!;
+  }
+  assert.equal(actions,52);
+  assert.equal(s.end,"open");
 });

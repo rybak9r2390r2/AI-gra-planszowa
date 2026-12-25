@@ -32,3 +32,9 @@ Testy przechodzą od parsera importu przez przyciski kontrolera, cofnięcie i od
 ## Plansza gracza
 
 Widok ruchu łączy akcje i edycję ptaków w rzędach siedlisk. Reakcja Oskomika zwiększa zapasy gracza bez wydawania ruchu i bez pobierania kości. Korekta wydanego nektaru pozwala uzupełnić wcześniejsze płatności. Przykład kontrolny dla drugiej rundy ma 3 ptaki w lesie, 1 na łące i 7 dostępnych ruchów.
+
+## Jedna gra, dwa tryby przy stole
+
+Na Skrzydłach otwiera wspólny wybór. Instrukcja prowadzi przez przygotowanie i przekazywanie tury bez wpisywania kart. Asystent rejestruje pola, pióra, kolor mocy oraz cele. Podgląd TV jest drugim oknem tej samej przeglądarki. Dziennik testowy PC pozostaje oddzielny.
+
+Sprawdzono przygotowanie, przejście do drugiego gracza, zmianę punktów i cofanie w dwóch oknach. Pełny test samej instrukcji to 52 ruchy. Następny etap to połączenie osobnego telefonu z ekranem przez sesję stołu, z publicznym widokiem tylko do odczytu i obsługą ponownego połączenia.
