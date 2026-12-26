@@ -148,3 +148,10 @@ export function restoreGuide(spec: GuideSpec, raw: unknown): GuideState | null {
   if (s?.version !== 2 || !Array.isArray(s.players) || !s.players.length || !Array.isArray(s.trail) || !Array.isArray(s.winners)) return null;
   return [s.pos, ...s.trail].every((p) => p?.vars && Object.hasOwn(spec.steps, p.step)) ? s : null;
 }
+
+/** Zmiana prowadzenia jest osobnym, odwracalnym krokiem bez zużycia tury. */
+export function switchGuidance(spec:GuideSpec,s:GuideState):GuideState {
+  if(!spec.team || s.end || s.pos.step!==spec.turnStart) throw Error("Najpierw dokończ bieżący krok");
+  const vars={...s.pos.vars,basic:s.pos.vars.basic?0:1};
+  return {...s,trail:[...s.trail,s.pos].slice(-TRAIL_MAX),pos:{...s.pos,vars}};
+}

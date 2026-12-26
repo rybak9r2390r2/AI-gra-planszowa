@@ -131,6 +131,7 @@ interface Ui {
 
 /** Przewodnik: state = null oznacza ekran wyboru graczy i wariantu. */
 interface GuideUi {
+  lesson?: GuideState;
   basic?: boolean;
   spec: GuideSpec;
   state: GuideState | null;
@@ -1362,6 +1363,7 @@ export class App {
   setGuide(state: GuideState | null): void {
     const g = this.ui.guide!;
     g.state = state;
+    if(state) g.basic=!!state.pos.vars.basic;
     g.sheet = null;
     g.peek = null;
     this.saving = this.saving.then(() => this.db.saveGuide(g.spec.id, state)).catch((e) => console.error("Zapis Przewodnika nie powiódł się", e));

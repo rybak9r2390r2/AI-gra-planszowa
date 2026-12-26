@@ -381,6 +381,11 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .flow-checks .btn { text-align:left; white-space:normal; min-height:44px; }
 .flow-checks .btn[aria-pressed=true] { background:#dbefdf; color:#184934; border-color:#518366; }
 
+.practice-options {display:grid;gap:8px;margin-top:16px}
+.learn-rules details {text-align:left;border-bottom:1px solid var(--g-line)}
+.learn-rules summary {padding:13px 0;font-weight:700;cursor:pointer}
+.learn-rules li {margin-bottom:8px}
+.mode-select [data-testid=lesson-start] b {color:#185645}
 .mode-select {display:grid; gap:9px}
 .mode-select button,.mode-select a {border:1px solid #163b382e;border-radius:14px;padding:12px 15px;text-align:left;background:#ffffff8a;color:#214444;cursor:pointer}
 .mode-select button[aria-pressed=true] {background:#164a43;color:#fff}

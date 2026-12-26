@@ -11,6 +11,7 @@ export function guideView(app: App): HTMLElement {
   const { spec, state } = app.ui.guide!;
   if(!state || !spec.team || state.pos.vars.basic) closeTable();
   else if((tv && !tv.closed)||isPilot()) updateTable(spec,state);
+  if(app.ui.guide!.lesson) return lessonView(app,spec,app.ui.guide!.lesson);
   if (!state) return startView(app, spec);
   return state.end ? endView(app, spec, state) : stepView(app, spec, state);
 }
@@ -36,11 +37,18 @@ function shell(app: App, spec: GuideSpec, top: Node | null, body: (Node | null)[
       { class: "g-top" },
       h("a", { class: "g-round", href: "#/", "aria-label": "Wstecz" }, "←"),
       top,
-      spec.id==="wingspan" && app.ui.guide?.state ? h("button",{class:"g-chip",type:"button",onclick:()=>{
+      spec.id==="wingspan" && app.ui.guide?.state && !app.ui.guide.lesson ? h("button",{class:"g-chip",type:"button",onclick:()=>{
         const state=app.ui.guide!.state!;
-        const box=h("dialog",{class:"mode-dialog","aria-labelledby":"mode-title"},h("h2",{id:"mode-title"},state.pos.vars.basic?"Tylko instrukcja":"Asystent przy stole"),
+        const box=h("dialog",{class:"mode-dialog","aria-labelledby":"mode-title"},h("h2",{id:"mode-title"},state.pos.vars.basic?"Prowadź rozgrywkę":"Asystent przy stole"),
           h("p",null,state.pos.vars.basic?"Telefon podpowiada kolejne kroki i wskazuje, kto teraz gra.":isPilot()?"Plansze aktualizują się przez Wi-Fi. Zostaw tę kartę otwartą.":"Po przygotowaniu gry wybierz „Okno TV”. Przenieś je na drugi ekran komputera, żeby wszyscy widzieli plansze."),
           h("button",{class:"btn accent wide",onclick:()=>box.close()},"Wróć do partii"),
+          !state.end && state.pos.step===spec.turnStart ?
+            h("button",{class:"btn wide","data-testid":"switch-guide",onclick:()=>{
+              box.close(); app.setGuide(G.switchGuidance(spec,state));
+            }},state.pos.vars.basic?"Włącz asystenta przy stole":"Przejdź do prowadzenia tur") :
+            !state.end ? h("p",null,"Tryb możesz zmienić na początku tury.") : null,
+          !state.end && state.pos.step===spec.turnStart ? h("p",null,"Tura i zapisane plansze zostają. Ruchy w trybie uproszczonym nie aktualizują kart ani punktów. Po powrocie sprawdź plansze.") : null,
+          h("button",{class:"btn wide",onclick:()=>{box.close();beginLesson(app,spec);}},"Przećwicz turę bez zapisu"),
           h("a",{class:"btn wide",href:"#/companion",onclick:()=>box.close()},"Otwórz dziennik PC"),
           h("button",{class:"btn wide restart",onclick:()=>{
             if(!window.confirm("Zakończyć bieżącą partię przy stole i usunąć jej zapis?")) return;
@@ -64,6 +72,40 @@ const avatar = (name: string, i: number): HTMLElement => h("span", { class: `g-a
 
 // ---------- początek ----------
 
+function beginLesson(app:App,spec:GuideSpec){
+  const g=app.ui.guide!;
+  g.lesson=G.startGuide(spec,g.names,g.choice,true);
+  if(spec.team) g.lesson.pos.vars.basic=1;
+  app.render();
+}
+
+function lessonView(app:App,spec:GuideSpec,s:GuideState){
+  const g=app.ui.guide!;
+  const update=(next?:GuideState)=>{
+    g.lesson=next;
+    app.render();
+    window.scrollTo(0,0);
+  };
+  const finished=!!s.end || s.pos.turn>0;
+  const next= s.end ? "Koniec gry" : spec.simultaneous ? "Następna runda" :
+    spec.rounds && s.pos.step===spec.rounds.start ? "Rozliczenie rundy" :
+    "Następna tura · "+s.players[G.currentPlayer(spec,s)];
+  const step=finished?null:G.currentStep(spec,s);
+  const go:Go=o=>update(G.advance(spec,s,o));
+  return shell(app,spec,h("strong",null,"Próba bez zapisu"),[
+    h("div",{class:"g-hero"},h("h1",null,spec.title),h("p",null,spec.stages.map(x=>x.label).join(" → "))),
+    step ? stepCard(step,s.pos.step,go) : h("section",{class:"g-card"},icon("star","g-medal"),
+      h("h2",null,next),h("p",null,"Próba zakończona. Twoja partia pozostała bez zmian.")),
+    h("div",{class:"practice-options"},step ? step.options.map(o=>btn(o.label,()=>go(o),{"data-practice":o.go},o.icon,o.sub)) :
+      btn("Przećwicz jeszcze raz",()=>beginLesson(app,spec),{class:"main"})),
+    h("section",{class:"g-card left learn-rules"},h("h2",null,"Zasady w skrócie"),
+      G.rulesFor(spec,s).map(r=>h("details",null,h("summary",null,r.title),h("ul",null,r.lines.map(l=>h("li",null,l))))))
+  ],[
+    s.trail.length ? btn("↶ Cofnij krok",()=>update(G.back(spec,s))) : null,
+    btn(g.state?"Wróć do partii":"Wróć do wyboru trybu",()=>update(),{class:"main","data-testid":"lesson-exit"})
+  ],step?.scene);
+}
+
 function startView(app: App, spec: GuideSpec): HTMLElement {
   const g = app.ui.guide!;
   const rerender = () => app.render();
@@ -73,11 +115,15 @@ function startView(app: App, spec: GuideSpec): HTMLElement {
     null,
     [
       h("div", { class: "g-hero" }, h("h1", null, spec.title), h("p", null, spec.subtitle)),
-      spec.id==="wingspan" ? h("section",{class:"g-card left mode-select"},h("h2",null,"Jak gracie?"),
+      h("section",{class:"g-card left mode-select"},h("h2",null,"Jak chcesz grać?"),
+        h("button",{type:"button","data-testid":"lesson-start",onclick:()=>beginLesson(app,spec)},
+          h("b",null,"Naucz mnie gry →"),h("span",null,"Przećwicz turę i sprawdź zasady bez zapisywania partii.")),
+        spec.team ? [
         ...[true,false].map(basic=>h("button",{type:"button","aria-pressed":String(!!g.basic===basic),onclick:()=>{g.basic=basic;rerender();}},
-          h("b",null,basic?"Tylko instrukcja":"Asystent przy stole"),
+          h("b",null,basic?"Prowadź rozgrywkę":"Asystent przy stole"),
           h("span",null,basic?"Telefon podpowiada kolejne kroki i przekazuje turę.":isPilot()?"Telefon steruje, a ekran stołu pokazuje plansze i punkty.":"Plansze, moce i punkty za ptaki i cele. Okno TV na drugim ekranie komputera."))),
-        h("a",{href:"#/companion"},"Gram na PC · osobny dziennik →")) : null,
+        h("a",{href:"#/companion"},"Gram na PC · osobny dziennik →")] :
+        h("p",{class:"g-note"},"Żeby rozpocząć partię z prowadzeniem tur, wybierz graczy poniżej.")),
       h(
         "section",
         { class: "g-card left" },

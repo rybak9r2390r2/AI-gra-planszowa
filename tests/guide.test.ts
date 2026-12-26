@@ -434,3 +434,20 @@ it("TV pokazuje kolejność mocy tylko w wybranym siedlisku i ukrywa sterowanie"
   assert.doesNotMatch(JSON.stringify(board),/"(tap|set|vars|trail)"/);
   assert.equal(publicBoard(W,walk(W,turn,"next")).activeTone,undefined);
 });
+
+it("Zmiana prowadzenia zachowuje planszę, gracza i cofanie",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],2,true);
+  s.pos.vars.b_0_las_0=31;
+  const basic=G.switchGuidance(W,s);
+  assert.equal(G.currentStep(W,basic).options[0].go,"simple");
+  const action=G.advance(W,basic,G.currentStep(W,basic).options[1]);
+  assert.throws(()=>G.switchGuidance(W,action));
+  const next=G.advance(W,action,G.currentStep(W,action).options[0]);
+  const full=G.switchGuidance(W,next);
+  assert.equal(full.pos.turn,1);
+  assert.equal(full.pos.vars.b_0_las_0,31);
+  assert.equal(full.choice,2);
+  assert.deepEqual(G.back(W,full).pos,next.pos);
+  assert.deepEqual(G.back(W,basic).pos,s.pos);
+  assert.equal(G.restoreGuide(W,full)?.pos.vars.basic,0);
+});
