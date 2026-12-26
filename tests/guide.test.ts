@@ -1,3 +1,4 @@
+import {pantryFor,tableCards} from "../src/games/tableCards.ts";
 import {publicBoard} from "../src/app/tableLink.ts";
 // Przewodnik: spójność danych gier (losowe partie) i logika tur.
 import { describe, it } from "node:test";
@@ -450,4 +451,29 @@ it("Zmiana prowadzenia zachowuje planszę, gracza i cofanie",()=>{
   assert.deepEqual(G.back(W,full).pos,next.pos);
   assert.deepEqual(G.back(W,basic).pos,s.pos);
   assert.equal(G.restoreGuide(W,full)?.pos.vars.basic,0);
+});
+
+it("Asystent · dwa ptaki w jednej turze, prywatne zapasy, płatność i cofanie",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],2,true);
+  Object.assign(s.pos.vars,{food_0_nectar:1,food_0_worm:1,food_0_fruit:1,food_1_worm:3});
+  const first=walk(W,s,"bird","place");
+  const wren=tableCards(G.context(W,first)).find(x=>x.bird.power==="white")!;
+  const white=G.advance(W,first,wren.play(["nectar"]));
+  assert.equal(white.pos.turn,0);
+  assert.equal(pantryFor(G.context(W,white)).spent[0],1);
+  const second=walk(W,white,"place");
+  const cards=tableCards(G.context(W,second));
+  assert.ok(!cards.some(x=>x.bird.power==="white"));
+  const bird=cards.find(x=>x.bird.points===3)!;
+  assert.equal(bird.eggs,1);
+  assert.throws(()=>bird.play(["nectar"]));
+  const next=G.advance(W,second,bird.play(["fruit","worm"]));
+  assert.equal(next.pos.turn,1);
+  assert.equal(pantryFor(G.context(W,next)).stock.worm,3);
+  assert.equal(next.pos.vars.food_0_worm,0);
+  const tv=publicBoard(W,next);
+  assert.equal(tv.players[0].points,4);
+  assert.equal(tv.players[0].rows[0].slots![1].name,bird.bird.name);
+  assert.doesNotMatch(JSON.stringify(tv),/food_|spent_|supplies/);
+  assert.deepEqual(G.back(W,next).pos,second.pos);
 });

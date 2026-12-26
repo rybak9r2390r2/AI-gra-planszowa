@@ -1,3 +1,4 @@
+import {sample} from "../games/birdCards.ts";
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
@@ -12,13 +13,7 @@ const note = (text:string) => h("p",null,text);
 const title = (text:string) => h("h2",null,text);
 const powerName = (b:Bird) => B.POWERS.find(p=>p.id===b.power)!.label;
 const blank = ():Bird => ({home:"las",name:"",points:0,power:"brown",eggs:0,food:0,tucked:0});
-const sample:Bird[]=[
-  {...blank(),home:"laka",name:"Łuszczyk indygowy",points:5},
-  {...blank(),name:"Strzyżyk śpiewny",points:1,power:"white"},
-  {...blank(),name:"Oskomik czerwonogardły",points:3},
-  {...blank(),name:"Dziwogon włochaty",points:1,power:"pink"}
-];
-function portrait(b:Bird) {
+export function portrait(b:Bird) {
   const art=h("div",{class:"cp-portrait","aria-hidden":"true"});
   const [base,wing,light]=isIndigo(b)?["#2189c8","#124b85","#6edafa"]:
     isWren(b)?["#ac6b40","#6f402a","#f6d2a3"]:isSapsucker(b)?["#273e42","#122e33","#fff4d5"]:

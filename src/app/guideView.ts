@@ -1,3 +1,6 @@
+import {sample} from "../games/birdCards.ts";
+import {portrait} from "./companionView.ts";
+import {tableTools} from "./tableTools.ts";
 import { publicBoard, isPilot, pilotStatus, publish, type PublicBoard } from "./tableLink.ts";
 // Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
 import type { GuideOption, GuideSlot, GuideSpec, GuideStep } from "../games/guideTypes.ts";
@@ -162,7 +165,8 @@ function slotsRow(slots: GuideSlot[], go: Go): HTMLElement {
     "div",
     { class: "g-slots", style: `--n:${slots.length}` },
     slots.map((x, i) => {
-      const body = [icon(x.icon), h("b", null, x.label), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
+      const known=x.kind==="bird"?sample.find(b=>b.name===x.name):undefined;
+      const body = [known?portrait(known):icon(x.icon), h("b", null, x.label), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
       const attrs = { class: `g-slot ${x.kind} ${x.power ? `pow-${x.power}` : ""}`, "data-slot": i };
       return x.tap ? h("button", { ...attrs, type: "button", "aria-label": `${x.name}. ${x.tap.label}`, onclick: () => go(x.tap!) }, body) : h("span", { ...attrs, "aria-hidden": "true" }, body);
     }),
@@ -296,6 +300,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
         panels
           ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(remote?{...o,slots:undefined}:o, run))))
           : stepCard(step, s.pos.step, run),
+        assist && spec.id==="wingspan" && ["turn","las","laka","woda","place"].includes(s.pos.step) ? tableTools(c,s.pos.step,run) : null,
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
         remote && s.pos.step===spec.turnStart ? h("details",{class:"pilot-boards"},
           h("summary",null,"Plansze graczy i korekta"),teamBar(app,spec,s,player)) : null,

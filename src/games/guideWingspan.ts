@@ -1,3 +1,4 @@
+import { sample } from "./birdCards.ts";
 // Na Skrzydłach: plansza jak w grze komputerowej. Aplikacja pamięta ptaki każdego gracza (siedlisko,
 // pole, pióra, kolor mocy), więc sama wie, co dostajesz, ile jaj kosztuje następny ptak i które moce
 // działają: brązowe po kolei od prawej, różowe w turach innych, turkusowe po rundzie, żółte na końcu.
@@ -51,13 +52,13 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 // ---------- ptaki na planszach ----------
 
-interface Bird { home: Home; at: number; points: number; power: Power }
+interface Bird { name?:string; home: Home; at: number; points: number; power: Power }
 const cell = (p: number, home: Home, at: number) => `b_${p}_${home}_${at}`;
-/** Ptak w jednej liczbie: pióra × 10 + kolor mocy. 0 = puste pole. */
+/** Ptak w jednej liczbie: numer karty × 100 + pióra × 10 + kolor mocy. 0 = puste pole. */
 const encode = (points: number, power: number) => points * 10 + power + 1;
 const codes = (c: GuideCtx, p: number, home: Home) => EGGS.map((_, i) => c.v(cell(p, home, i))).filter(Boolean);
 const count = (c: GuideCtx, home: Home, p = c.player) => codes(c, p, home).length;
-const birdsIn = (c: GuideCtx, p: number, home: Home): Bird[] => codes(c, p, home).map((v, at) => ({ home, at, points: Math.floor(v / 10), power: POWERS[(v % 10) - 1].id }));
+const birdsIn = (c: GuideCtx, p: number, home: Home): Bird[] => codes(c, p, home).map((v, at) => ({ home, at, name:sample[Math.floor(v/100)-1]?.name, points: Math.floor(v%100 / 10), power: POWERS[(v % 10) - 1].id }));
 const birdsOf = (c: GuideCtx, p: number): Bird[] => IDS.flatMap((home) => birdsIn(c, p, home));
 const store = (p: number, home: Home, list: number[]) => Object.fromEntries(EGGS.map((_, i) => [cell(p, home, i), list[i] ?? 0]));
 const goals = (c: GuideCtx, p: number) => ROUNDS.map((_, r) => c.v(`cel_${p}_${r}`));
@@ -85,7 +86,7 @@ const birdSlot = (b: Bird, p: number, from: number): GuideSlot => ({
   icon: "bird",
   label: String(b.points),
   power: b.power,
-  name: `Ptak na polu ${b.at + 1}`,
+  name: b.name ?? `Ptak na polu ${b.at + 1}`,
   tap: { label: "Popraw ptaka", go: "fix", set: { fix_p: p, fix_h: IDS.indexOf(b.home), fix_i: b.at, fix_from: from } },
 });
 const emptySlot = (c: GuideCtx, home: Home, i: number, now: boolean): GuideSlot => {
@@ -235,7 +236,7 @@ export const wingspanGuide: GuideSpec = {
         stage: "act",
         scene: `birds_${home}`,
         icon: HOMES[home].icon,
-        title: "Ile piór ma ten ptak?",
+        title: "Wybierz ptaka lub liczbę piór",
         lines: [`Zapłać jedzenie z karty${eggs ? ` i ${eggs} ${plural(eggs, EGG)}` : ""}.`, `Połóż ptaka ${HOMES[home].at}, na polu ${n + 1}.`],
         note: oceania(c) ? `Płacisz nektarem? Połóż go ${HOMES[home].near}.` : undefined,
         pad: 5,
@@ -255,7 +256,13 @@ export const wingspanGuide: GuideSpec = {
         options: POWERS.map((x, i) => ({ label: x.label, icon: `p_${x.id}`, go: x.id === "white" ? "white" : "next", set: { [cell(c.player, home, count(c, home))]: encode(c.v("piora"), i) } })),
       };
     },
-    white: (c) => ({
+    white: (c) => birdsIn(c,c.player,IDS[c.v("home")]).at(-1)?.name===sample[1].name ? ({
+      stage:"act", icon:"p_white", title:"Strzyżyk śpiewny",
+      lines:["Możesz zagrać drugiego ptaka w tym samym siedlisku. Zapłać jego zwykły koszt."],
+      alert:pinkAlert(c),
+      options:[...(count(c,IDS[c.v("home")])<5?[{label:"Drugi ptak · "+HOMES[IDS[c.v("home")]].name,go:"place"}]:[]),
+        {label:"Koniec tury",go:"next"}]
+    }) : ({
       stage: "act",
       scene: `birds_${IDS[c.v("home")]}`,
       icon: "p_white",
@@ -277,7 +284,7 @@ export const wingspanGuide: GuideSpec = {
       return {
         stage: "act",
         icon: "bird",
-        title: `${c.names[p]}: ptak ${HOMES[home].at}`,
+        title: `${c.names[p]}: ${bird.name??"ptak"} ${HOMES[home].at}`,
         lines: [`Pole ${i + 1}, pióra: ${bird.points}, moc: ${POWERS.find((x) => x.id === bird.power)!.label.toLowerCase()}.`],
         options: [
           { label: "Zostaw", go: back, icon: "bird" },
@@ -314,10 +321,11 @@ export const wingspanGuide: GuideSpec = {
       };
     },
     fresh: (c) => {
+      const discard=Object.fromEntries(c.names.map((_,p)=>["food_"+p+"_nectar",0]));
       const nectar = oceania(c) ? ["Niewydany nektar odrzućcie. Ten przy siedliskach zostaje."] : [];
       if (c.round === ROUNDS.length) {
         const yellow = owners(c, "yellow", c.names.map((_, p) => p));
-        return { stage: "round", everyone: true, icon: "star", title: "To była ostatnia runda!", lines: [...(yellow.length ? [`Żółte moce działają teraz. ${yellow.join(". ")}.`] : []), ...nectar], options: [{ label: "Liczymy punkty", go: "end" }] };
+        return { stage: "round", everyone: true, icon: "star", title: "To była ostatnia runda!", lines: [...(yellow.length ? [`Żółte moce działają teraz. ${yellow.join(". ")}.`] : []), ...nectar], options: [{ label: "Liczymy punkty", go: "end",set:discard }] };
       }
       const cubes = ROUNDS[c.round];
       return {
@@ -326,7 +334,7 @@ export const wingspanGuide: GuideSpec = {
         icon: "cards",
         title: `Runda ${c.round + 1}`,
         lines: ["Odrzućcie karty z tacki i wyłóżcie 3 nowe.", ...nectar, `Każdy ma teraz ${cubes} ${plural(cubes, ["kostkę", "kostki", "kostek"])}. Zaczyna ${c.names[c.player]}.`],
-        options: [{ label: "Gramy!", go: "turn" }],
+        options: [{ label: "Gramy!", go: "turn",set:discard }],
       };
     },
   },
