@@ -1,8 +1,8 @@
 import {h} from "./dom.ts";
 import {portrait} from "./companionView.ts";
 import {foods,powerHint} from "../games/companion.ts";
-import {pantryFor,tableCards} from "../games/tableCards.ts";
-import {cardCounters,markers,companionBoard as B} from "../games/guideWingspan.ts";
+import {feeder,pantryFor,tableCards} from "../games/tableCards.ts";
+import {nectarReaction,cardCounters,markers,companionBoard as B} from "../games/guideWingspan.ts";
 import type {GuideCtx,GuideOption} from "../games/guideTypes.ts";
 
 export function tableTools(c:GuideCtx,step:string,go:(o:GuideOption)=>void){
@@ -36,7 +36,9 @@ export function tableTools(c:GuideCtx,step:string,go:(o:GuideOption)=>void){
     if(c.choice===2)box.append(h("p",null,"Wydany nektar · "+B.IDS.map((x,i)=>B.HOMES[x].name+" "+spent[i]).join(" · ")));
     box.append(action("Zapisz jedzenie",()=>{
       box.close();
-      go({label:"Jedzenie",go:step,set:Object.fromEntries(keys.map(k=>[key(k),draft[k]??0]))});
+      const set=Object.fromEntries(keys.map(k=>[key(k),draft[k]??0]));
+      if(["las","laka","woda"].includes(step) && (draft.nectar??0)>(stock.nectar??0)) set.reaction=nectarReaction(c);
+      go({label:"Jedzenie",go:step,set});
     },"accent"),action("Anuluj",()=>box.close()));
     box.showModal();
   }
@@ -60,8 +62,12 @@ export function tableTools(c:GuideCtx,step:string,go:(o:GuideOption)=>void){
     box.append(action("Inna karta · wpisz pióra",()=>box.close()));
     box.showModal();
   }
+  const tray=step==="las"?feeder(c):null;
   const summary=keys.filter(k=>stock[k]).map(k=>foods[k].split(" ")[0]+" "+stock[k]).join("  ");
   return h("div",{class:"table-tools"},
+    tray?h("section",{class:"feeder-strip"},
+      h("strong",null,tray.picked>=tray.gain ? tray.options.length?"Jeszcze 1 za odrzuconą kartę":"Zebrano · "+tray.picked : "Wybierz z karmnika · "+tray.picked+" / "+tray.gain),
+      tray.options.length?h("div",null,tray.options.map(o=>h("button",{type:"button","aria-label":o.label,title:o.label,onclick:()=>go(o)},o.label.split(" ")[0]))):null):null,
     step==="laka" && cardCounters(c).length?action("🥚 Rozłóż jaja",()=>layEggs(c,go),"accent"):null,
     cards.length?action("Wybierz znanego ptaka",choose,"accent"):null,
     action(summary?"Jedzenie · "+summary:"＋ Zapisz jedzenie",edit));

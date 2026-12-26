@@ -12,6 +12,7 @@ export interface GuideCtx {
   own: number;
   /** Indeks gracza, którego jest tura. */
   player: number;
+  lastTurnOf: (player:number)=>number;
   names: string[];
   /** Runda od 0 (gdy gra ma rundy) i ile tur zostało w niej temu graczowi, z tą włącznie. */
   round: number;
@@ -45,6 +46,7 @@ export interface GuideSlot {
   /** Która z kolei działa ta moc. */
   order?: number;
   bonus?: number;
+  activating?: boolean;
   name: string;
   tap?: GuideOption;
 }
@@ -53,6 +55,7 @@ export interface GuideStep {
   calculator?: { label:string; unit:string; tiers:readonly import("../engine/progress.ts").Tier[] };
   /** Etap z GuideSpec.stages; brak = przygotowanie gry. */
   stage?: string;
+  resolving?: boolean;
   icon: string;
   title: string;
   lines?: string[];

@@ -1,3 +1,4 @@
+import {feeder} from "../src/games/tableCards.ts";
 import {cardCounters} from "../src/games/guideWingspan.ts";
 import {pantryFor,tableCards} from "../src/games/tableCards.ts";
 import {publicBoard} from "../src/app/tableLink.ts";
@@ -510,4 +511,45 @@ it("Łąka zaczyna z nowym limitem, a gniazda znanych ptaków mają własne poje
   assert.throws(()=>a.change("eggs",3));
   assert.throws(()=>b.change("cached_food",-1));
   assert.deepEqual(b.change("eggs",3),{b_0_laka_0_eggs:3});
+});
+
+it("Asystent prowadzi od prawej, dopisuje tylko wybrany pokarm i pamięta postęp",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],2,true);
+  Object.assign(s.pos.vars,{b_0_las_0:151,b_0_las_1:212,b_0_las_2:331});
+  const first=walk(W,s,"las","las");
+  assert.match(G.currentStep(W,first).title,/Oskomik/);
+  assert.equal(publicBoard(W,first).players[0].rows[0].slots![2].activating,true);
+  const second=G.advance(W,first,G.currentStep(W,first).options[0]);
+  assert.equal(second.pos.turn,0);
+  assert.equal(second.pos.vars.food_0_worm,1);
+  assert.match(G.currentStep(W,G.restoreGuide(W,second)!).title,/Łuszczyk/);
+  const next=G.advance(W,second,G.currentStep(W,second).options[0]);
+  assert.equal(next.pos.turn,1);
+  assert.equal(next.pos.vars.food_0_fruit,1);
+  assert.deepEqual(G.back(W,next).pos,second.pos);
+  const skip=G.advance(W,second,G.currentStep(W,second).options.at(-1)!);
+  assert.equal(skip.pos.vars.food_0_fruit,undefined);
+});
+
+it("Dziwogon reaguje na nektar rywala raz między turami i odblokowuje się po turze właściciela",()=>{
+  const s=G.startGuide(W,["Ola","Jan","Iga"],2,true);
+  s.pos.vars.b_2_las_0=413;
+  const take=(t:GuideState)=>{
+    const a=walk(W,t,"las");
+    return G.advance(W,a,feeder(G.context(W,a)).options[0]);
+  };
+  const ask=take(s);
+  assert.match(G.currentStep(W,ask).title,/Iga · Dziwogon/);
+  const received=G.advance(W,ask,G.currentStep(W,ask).options[0]);
+  assert.equal(received.pos.vars.food_2_nectar,1);
+  assert.equal(received.pos.vars.food_0_nectar,1);
+  assert.equal(received.pos.vars.picked,1);
+  const jan=take(walk(W,received,"next"));
+  assert.equal(jan.pos.vars.reaction,0);
+  const iga=take(walk(W,jan,"next"));
+  assert.equal(iga.pos.vars.reaction,0);
+  assert.equal(take(walk(W,iga,"next")).pos.vars.reaction,3);
+  const skip=G.advance(W,ask,G.currentStep(W,ask).options[1]);
+  assert.equal(skip.pos.vars.food_2_nectar,undefined);
+  assert.equal(take(walk(W,skip,"next")).pos.vars.reaction,3);
 });

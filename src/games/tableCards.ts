@@ -1,4 +1,4 @@
-import {companionBoard as B} from "./guideWingspan.ts";
+import {nectarReaction,companionBoard as B} from "./guideWingspan.ts";
 import {sample} from "./birdCards.ts";
 import {knownHomes, payments, start, foods, isWren, type Food} from "./companion.ts";
 import type {GuideCtx,GuideOption} from "./guideTypes.ts";
@@ -36,4 +36,15 @@ export function tableCards(c:GuideCtx){
     };
     return [{bird,plans,play,home,eggs:B.EGGS[at],at}];
   });
+}
+
+export function feeder(c:GuideCtx){
+  const field=(c.choice===2?B.OCEANIA:B.BASE).las[c.v("pole")];
+  const {keys,key}=pantryFor(c);
+  const picked=c.v("picked");
+  const options:GuideOption[]=picked>=field.gain+field.trades?[]:keys.map(k=>({
+    label:foods[k],go:"las",set:{[key(k)]:c.v(key(k))+1,picked:picked+1,
+      reaction:k==="nectar"?nectarReaction(c):0}
+  }));
+  return {picked,gain:field.gain,options};
 }

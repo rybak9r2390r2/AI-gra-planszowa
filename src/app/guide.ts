@@ -52,7 +52,11 @@ export function context(spec: GuideSpec, s: GuideState): GuideCtx {
   const n = s.players.length;
   const { turn, vars } = s.pos;
   const { round, inRound, each } = roundAt(spec, n, turn);
-  return { n, choice: s.choice, turn, own: Math.floor(turn / n), player: playerAt(spec, n, turn), names: s.players, round, left: each - Math.floor(inRound / n), v: (k) => vars[k] ?? 0 };
+  const lastTurnOf=(player:number)=>{
+    for(let i=turn-1;i>=0;i--) if(playerAt(spec,n,i)===player) return i;
+    return -1;
+  };
+  return { n, lastTurnOf, choice: s.choice, turn, own: Math.floor(turn / n), player: playerAt(spec, n, turn), names: s.players, round, left: each - Math.floor(inRound / n), v: (k) => vars[k] ?? 0 };
 }
 
 /** Przechodzi przez kroki, które od razu odsyłają dalej. */

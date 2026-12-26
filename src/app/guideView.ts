@@ -167,7 +167,7 @@ function slotsRow(slots: GuideSlot[], go: Go): HTMLElement {
     slots.map((x, i) => {
       const known=x.kind==="bird"?sample.find(b=>b.name===x.name):undefined;
       const body = [known?portrait(known):icon(x.icon), h("b", {class:x.bonus?"slot-total":""}, x.label,x.bonus?" +"+x.bonus:null), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
-      const attrs = { class: `g-slot ${x.kind} ${x.power ? `pow-${x.power}` : ""}`, "data-slot": i };
+      const attrs = { class: `g-slot ${x.activating?"activating":""} ${x.kind} ${x.power ? `pow-${x.power}` : ""}`, "data-slot": i };
       return x.tap ? h("button", { ...attrs, type: "button", "aria-label": `${x.name}. ${x.tap.label}`, onclick: () => go(x.tap!) }, body) : h("span", { ...attrs, "aria-hidden": "true" }, body);
     }),
   );
@@ -306,7 +306,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(remote?{...o,slots:undefined}:o, run))))
           : stepCard(step, s.pos.step, run),
         assist && spec.id==="wingspan" && s.pos.step==="fix" ? markerEditor(c,run) : null,
-        assist && spec.id==="wingspan" && ["turn","las","laka","woda","place"].includes(s.pos.step) ? tableTools(c,s.pos.step,run) : null,
+        assist && !step.resolving && spec.id==="wingspan" && ["turn","las","laka","woda","place"].includes(s.pos.step) ? tableTools(c,s.pos.step,run) : null,
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
         remote && s.pos.step===spec.turnStart ? h("details",{class:"pilot-boards"},
           h("summary",null,"Plansze graczy i korekta"),teamBar(app,spec,s,player)) : null,
@@ -320,7 +320,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
           step.options.map((o, i) => {
             const next = !step.pad && (o.go === "next" || o.go === "last") ? G.nextLabel(spec, s, o) : "";
             const asked = step.options.length > 1;
-            return btn(next && !asked ? next : o.label, () => run(o), { class: i === 0 && !step.pad && !pics ? "main" : "", "data-go": o.go, ...(step.pad ? { "data-num": o.label } : {}) }, o.icon, asked ? next || o.sub : "");
+            return btn(next && !asked ? next : o.label, () => run(o), { class: i === 0 && !step.pad && !pics ? "main" : "", "data-go": o.go, ...(step.pad ? { "data-num": o.label } : {}) }, o.icon, asked ? step.resolving ? o.sub : next || o.sub : "");
           }),
         ),
         h(

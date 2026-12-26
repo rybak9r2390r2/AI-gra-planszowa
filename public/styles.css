@@ -392,7 +392,12 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .marker-editor .food-line .btn {background:#205649;color:white;border:0}
 .marker-editor .food-line .btn:disabled {background:#dfebe4;color:#596a63}
 .card-picker .food-line span {overflow-wrap:anywhere;line-height:1.2}
+.guide .g-slot.bird.activating {box-shadow:0 0 0 3px #f6b345,0 0 0 5px #52341b;z-index:3;transform:translateY(-3px)}
 .g-slot .slot-total {font-size:.8rem;white-space:nowrap;letter-spacing:-.03em}
+.feeder-strip {background:#fff9ed;color:#153a37;padding:10px;border-radius:16px;text-align:center}
+.feeder-strip>div {display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.feeder-strip button {flex:1;min-width:40px;height:46px;font-size:1.35rem;border:1px solid #c5d2c1;border-radius:12px;background:#fff;cursor:pointer}
+.feeder-strip button:hover {background:#ffdf92}
 .table-tools {display:grid;gap:8px;margin-top:12px}
 .table-tools .btn {min-height:46px;color:#143a39;background:#fff9ed;font-weight:700}
 .table-tools .btn.accent {background:#ffcf77}

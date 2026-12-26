@@ -86,18 +86,26 @@ const store = (p: number, home: Home, list: number[]) => Object.fromEntries(EGGS
 const goals = (c: GuideCtx, p: number) => ROUNDS.map((_, r) => c.v(`cel_${p}_${r}`));
 
 /** Kto i gdzie ma moc w tym kolorze, np. „Ania: Las, pole 1 i 3”. */
-function owners(c: GuideCtx, power: Power, players: number[]): string[] {
+function owners(c: GuideCtx, power: Power, players: number[],manualOnly=false): string[] {
   return players.flatMap((p) => {
     const at = IDS.flatMap((home) => {
-      const list = birdsIn(c, p, home).filter((b) => b.power === power).map((b) => b.at + 1);
+      const list = birdsIn(c, p, home).filter((b) => b.power === power && (b.name!==sample[3].name || (!manualOnly && drongoReady(c,p)))).map((b) => b.at + 1);
       return list.length ? [`${HOMES[home].name}, pole ${list.join(" i ")}`] : [];
     });
     return at.length ? [`${c.names[p]}: ${at.join("; ")}`] : [];
   });
 }
 /** Różowe moce działają w turach innych osób. */
-function pinkAlert(c: GuideCtx): string | undefined {
-  const list = owners(c, "pink", c.names.map((_, p) => p).filter((p) => p !== c.player));
+function drongoReady(c:GuideCtx,p:number){
+  return oceania(c) && p!==c.player && c.v("reacted_"+p)<=c.lastTurnOf(p)+1 &&
+    birdsOf(c,p).some(b=>b.name===sample[3].name);
+}
+export function nectarReaction(c:GuideCtx){
+  const owner=c.names.findIndex((_,p)=>drongoReady(c,p));
+  return owner+1;
+}
+function pinkAlert(c: GuideCtx,manualOnly=false): string | undefined {
+  const list = owners(c, "pink", c.names.map((_, p) => p).filter((p) => p !== c.player),manualOnly);
   return list.length ? `Czy działa różowa moc? ${list.join(". ")}.` : undefined;
 }
 
@@ -147,17 +155,58 @@ const visit = (home: Home) => (c: GuideCtx): GuideStep => {
     const next = i === birds.length && i < EGGS.length;
     return { ...s, kind: i === at ? "now" : "free", ...(next ? { tap: { label: "Dołóż ptaka", go: "place", set: { home: IDS.indexOf(home) } } } : {}) };
   });
+  const locked=row.map(slot=>({...slot,tap:undefined}));
+  const owner=c.v("reaction")-1;
+  if(owner>=0 && drongoReady(c,owner)){
+    const key="food_"+owner+"_nectar";
+    return {
+      stage:"act",resolving:true,scene:"birds_las",icon:"p_pink",row:locked,
+      title:c.names[owner]+" · Dziwogon włochaty",
+      lines:[c.names[c.player]+" otrzymuje nektar. Czy bierzesz 1 nektar z zasobów?"],
+      note:"Raz między własnymi turami.",
+      options:[
+        {label:"Weź 1 nektar",go:home,set:{reaction:0,[key]:c.v(key)+1,["reacted_"+owner]:c.turn+1}},
+        {label:"Pomiń",go:home,set:{reaction:0}}
+      ]
+    };
+  }
+  const index=c.v("activation")-1;
+  const current=brown[index];
+  if(current){
+    const following=brown[index+1];
+    const decide=(label:string,food?:string):GuideOption=>{
+      const set:Record<string,number>={activation:following?index+2:0};
+      if(food){
+        const key="food_"+c.player+"_"+food;
+        set[key]=c.v(key)+1;
+      }
+      return {label,go:following?home:"next",set};
+    };
+    const indigo=current.name===sample[0].name;
+    const sap=current.name===sample[2].name;
+    return {
+      stage:"act",resolving:true,scene:"birds_"+home,icon:"p_brown",
+      title:current.name??"Ptak na polu "+(current.at+1),
+      row:locked.map((slot,i)=>({...slot,activating:i===current.at})),
+      lines:[indigo?"Wybierz jeden dostępny pokarm z karmnika. Jeśli go nie ma, pomiń moc.":
+        sap?"Weź 1 bezkręgowca z zasobów.":"Wykonaj brązową moc z karty przy stole."],
+      note:"Moc "+(index+1)+" z "+brown.length+(following?" · Następnie "+(following.name??"pole "+(following.at+1)):" · Ostatnia w tym siedlisku"),
+      options:[...(indigo?[decide("🍒 Owoc","fruit"),decide("🐛 Bezkręgowiec","worm")]:
+        sap?[decide("Weź 1 🐛 z zasobów","worm")]:[decide("Wykonano")]),decide("Pomiń")]
+    };
+  }
+  const guided=brown.some(b=>b.name);
   return {
     stage: "act",
     scene: `birds_${home}`,
     icon: h.icon,
     title: field.gain ? h.get(field.gain) + h.where : `Dobierz karty z pola ${at + 1}`,
-    gains: field.gain ? { icon: h.unit, n: field.gain } : undefined,
+    gains: field.gain && home!=="las" ? { icon: h.unit, n: field.gain } : undefined,
     row,
     offers: offers(c, home, field),
-    lines: [...(field.gain ? [] : ["Weź tyle kart, ile pokazuje to pole na Twojej planszy. Jest pod spodem wymiana? Możesz z niej skorzystać."]), ...(brown.length ? [brown.length === 1 ? `Teraz brązowa moc: ptak na polu ${brown[0].at + 1}.` : `Teraz brązowe moce po kolei: ${brown.map((b) => `pole ${b.at + 1}`).join(", ")}.`] : [])],
-    alert: pinkAlert(c),
-    options: [{ label: "Koniec tury", go: "next" }],
+    lines: [...(field.gain ? [] : ["Weź tyle kart, ile pokazuje to pole na Twojej planszy. Jest pod spodem wymiana? Możesz z niej skorzystać."]), ...(guided?[]:brown.length ? [brown.length === 1 ? `Teraz brązowa moc: ptak na polu ${brown[0].at + 1}.` : `Teraz brązowe moce po kolei: ${brown.map((b) => `pole ${b.at + 1}`).join(", ")}.`] : [])],
+    alert: pinkAlert(c,true),
+    options: guided ? [{label:"Rozpatrz moce · "+brown.length,go:home,set:{activation:1}}] : [{ label: "Koniec tury", go: "next" }],
   };
 };
 
@@ -221,7 +270,7 @@ export const wingspanGuide: GuideSpec = {
         ["Zagraj ptaka","Zdobądź jedzenie","Złóż jaja","Dobierz karty"].map((label,action)=>({
           label,icon:action?HOMES[IDS[action-1]].icon:"h_wing",go:"simple",set:{action}
         }))};
-      const homes = IDS.map((x): GuideOption => ({ label: HOMES[x].name, sub: gainShort(c, x), go: x, icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, c.player), set: { pole: count(c, x), ...(x==="laka"?{laid:0}:{}) } }));
+      const homes = IDS.map((x): GuideOption => ({ label: HOMES[x].name, sub: gainShort(c, x), go: x, icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, c.player), set: { activation:0,reaction:0,picked:0,pole: count(c, x), ...(x==="laka"?{laid:0}:{}) } }));
       return {
         stage: "turn",
         icon: "bird",
@@ -366,7 +415,7 @@ export const wingspanGuide: GuideSpec = {
   },
   team: {
     points: (c, p) => sum(birdsOf(c, p).map((b) => b.points+b.eggs+b.cached_food+b.tucked_cards)) + sum(goals(c, p)),
-    board: (c, p) => IDS.map((x) => ({ label: HOMES[x].name, sub: gainShort(c, x, p), icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, p) })),
+    board: (c, p) => IDS.map((x) => ({ label: HOMES[x].name, sub: gainShort(c, x, p), icon: HOMES[x].icon, tone: x, slots: c.v("activation")||c.v("reaction")?rowOf(c,x,p).map(slot=>({...slot,tap:undefined})):rowOf(c,x,p) })),
     note: "Punkty za ptaki, cele, jaja, zapasy i wsunięte karty. Bonusy rozliczymy na końcu.",
   },
   rules: [
