@@ -1,4 +1,4 @@
-import { activationOrder } from "../src/games/companion.ts";
+import { payments, activationOrder } from "../src/games/companion.ts";
 import { it } from "node:test";
 import assert from "node:assert/strict";
 import { start, takeSapsuckerFood, advance, smallBirds, placeBird, lay, indigoFood, amount, collect, play, playFromHand, powerHint, resolve, total } from "../src/games/companion.ts";
@@ -154,4 +154,27 @@ it("Podgląd mocy pomija inne siedliska i odpowiada kolejce po wybraniu akcji",(
   assert.deepEqual(play(s,"las").queue.map(q=>q.target),order);
   assert.equal(s.left,8);
   assert.deepEqual(s.queue,[]);
+});
+
+it("Łuszczyk może zapłacić nektarem zamiast bezkręgowca na łące",()=>{
+  const card:Bird={...bird,name:"Łuszczyk indygowy",home:"laka",power:"brown",eggs:0,food:0,tucked:0};
+  const s:State={...start(),hand:[card],nectar:1,supplies:{worm:1,grain:1,fruit:1}};
+  assert.equal(payments(s,card).length,4);
+  const next=placeBird(s,card,0,{food:["nectar","fruit","grain"],eggs:[]});
+  assert.equal(next.spent?.laka,1);
+  assert.equal(next.supplies?.worm,1);
+  assert.equal(next.hand?.length,0);
+  assert.equal(s.hand?.length,1);
+  assert.throws(()=>placeBird(s,card,0,{food:["fruit"],eggs:[]}));
+  assert.throws(()=>placeBird(s,{...card,home:"woda"},0));
+  assert.equal(payments({...s,ocean:false},card).length,1);
+});
+
+it("Dziwogon wymaga nektaru i lasu, a równoważne opłaty nie powtarzają się",()=>{
+  const card:Bird={...bird,name:"Dziwogon włochaty",power:"pink"};
+  const s:State={...start(),nectar:2,supplies:{worm:1,fruit:1}};
+  assert.deepEqual(payments({...s,nectar:0},card),[]);
+  assert.equal(payments(s,card).length,3);
+  assert.throws(()=>placeBird(s,{...card,home:"laka"}));
+  assert.equal(placeBird(s,card,undefined,{food:["nectar","worm","nectar"],eggs:[]}).spent?.las,2);
 });

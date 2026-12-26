@@ -1,7 +1,7 @@
 import { pcDeck, sets, size, type Deck, type SetId } from "../games/companionDeck.ts";
 import { h } from "./dom.ts";
 import { companionBoard as B } from "../games/guideWingspan.ts";
-import { activationOrder, advance, takeSapsuckerFood, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
+import { knownHomes, payments, activationOrder, advance, takeSapsuckerFood, smallBirds, eggSpace, meadowLeft, lay, indigoFood, amount, collect, foods, type Food, isIndigo, setFood, cardKey, givesNectar, play, extraHome, isWren, isSapsucker, placeBird, powerHint, resolve, row, scores, start, total } from "../games/companion.ts";
 import type { State, Bird, Home } from "../games/companion.ts";
 
 const key = "table-companion-v1";
@@ -116,9 +116,38 @@ export function companionView(standalone=false) {
       note("Wpisz stan sprzed swojego ruchu. Karty już leżące na stole dodasz przez „Uzupełnij planszę”."),
       saveButton,...(s?[button("Wróć",draw)]:[]));
   }
+  function chooseCard(s:State) {
+    const hand=s.hand??[];
+    const available=sample.filter(b=>![...s.birds,...hand].some(x=>cardKey(x.name)===cardKey(b.name)||isIndigo(x)&&isIndigo(b)));
+    const input=h("input",{type:"search",placeholder:"Wpisz fragment nazwy","aria-label":"Szukaj ptaka",maxLength:48});
+    const results=h("div",{class:"quick-birds"});
+    const normalize=(text:string)=>cardKey(text).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("ł","l");
+    function refresh(){
+      const matches=available.filter(b=>normalize(b.name).includes(normalize(input.value)));
+      results.replaceChildren(...matches.map(b=>{
+        const add=button("",()=>commit({...s,hand:[...hand,{...b}]}),"quick-card");
+        add.append(portrait(b),h("b",null,b.name),h("span",null,b.points+" pkt · "+powerName(b)+" · "+knownHomes(b)!.map(x=>B.HOMES[x].name).join(" / ")),h("strong",null,"＋"));
+        return add;
+      }));
+      if(!matches.length) results.append(note("Brak pasującej karty do dodania. Możesz wpisać własną."));
+    }
+    input.oninput=refresh;
+    refresh();
+    page(title("Dodaj do ręki"),note("Szybki wybór z Twojej partii · "+available.length+" z "+sample.length+" dostępnych"),input,results,
+      button("Wpisz inną kartę",()=>edit({...blank(),name:input.value},"hand")),button("Wróć",draw));
+  }
+  function fromHand(s:State,b:Bird,index:number){
+    const homes=knownHomes(b);
+    if(!homes) return edit({...b},"play",index);
+    const open=homes.filter(x=>row(s,x).length<5);
+    if(open.length===1) return pay({...b,home:open[0]},index);
+    page(line(title(b.name),portrait(b)),note(open.length?"Wybierz siedlisko":"Brak wolnych pól dla tego ptaka"),
+      ...open.map(home=>button(B.HOMES[home].name+" · pole "+(row(s,home).length+1)+" · 🥚 "+B.EGGS[row(s,home).length],()=>pay({...b,home},index),home)),
+      button("Wróć",draw));
+  }
   function pay(b:Bird,index?:number,eggs:number[]=[]){
     const s=current(), cost=B.EGGS[row(s,b.home).length];
-    const parts:HTMLElement[]=[title(b.name+" · "+B.HOMES[b.home].name),note(extraHome(s)?"Drugi ptak · bez dodatkowego ruchu":"Zagranie za jeden ruch")];
+    const parts:HTMLElement[]=[line(title(b.name),portrait(b)),note(B.HOMES[b.home].name+" · pole "+(row(s,b.home).length+1)+" · "+(extraHome(s)?"Drugi ptak · bez dodatkowego ruchu":"Zagranie za jeden ruch"))];
     const available=s.birds.flatMap((x,i)=>x.eggs>eggs.filter(j=>i===j).length?[i]:[]);
     while(eggs.length<cost && available.length===1 && s.birds[available[0]].eggs>=cost) eggs.push(available[0]);
     if(eggs.length) parts.push(note("Oddajesz 🥚 "+eggs.map(i=>s.birds[i].name).join(", ")));
@@ -126,12 +155,12 @@ export function companionView(standalone=false) {
       parts.push(note("Wybierz, skąd oddajesz jajo."),...available.map(i=>button(s.birds[i].name,()=>pay(b,index,[...eggs,i]))));
       if(!available.length) parts.push(note("Brak zapisanych jaj. Sprawdź planszę."));
     } else {
-      const options:Food[][]=isWren(b)?[["nectar"],["worm"]]:[["fruit","worm"],["nectar","worm"],["fruit","nectar"],["nectar","nectar"]];
+      const options=payments(s,b);
+      const cost=isWren(b)?"🐛":isIndigo(b)?"🍒 + 🐛 + 🌾":givesNectar(b)?"🌸 + 🐛 + dowolny pokarm":"🍒 + 🐛";
+      parts.push(h("section",null,h("strong",null,"Koszt · "+cost),note("Masz · "+((Object.keys(foods) as Food[]).filter(k=>amount(s,k)).map(k=>foods[k]+" "+amount(s,k)).join(" · ")||"brak zapisanego jedzenia"))));
+      if(!options.length) parts.push(note("Brakuje zapisanego jedzenia. Jeśli płacisz inaczej, rozlicz koszt ręcznie."));
       for(const food of options){
-        if(!s.ocean && food.includes("nectar")) continue;
-        const btn=button("Zapłać · "+food.map(k=>foods[k]).join(" + "),()=>commit(placeBird(s,b,index,{food,eggs})),"on");
-        btn.disabled=food.some(k=>amount(s,k)<food.filter(x=>x===k).length);
-        parts.push(btn);
+        parts.push(button("Zapłać · "+food.map(k=>foods[k]).join(" + "),()=>commit(placeBird(s,b,index,{food,eggs})),"on"));
       }
     }
     parts.push(button("Rozliczę jedzenie i jaja ręcznie",()=>commit(placeBird(s,b,index))),button("Anuluj",draw));
@@ -148,8 +177,9 @@ export function companionView(standalone=false) {
       const hand=s.hand??[];
       if(inHand) return commit({...s,hand:index===undefined?[...hand,bird]:hand.map((x,i)=>i===index?bird:x)});
       if(mode==="play"){
-        if(isSapsucker(bird) && bird.home!=="las") return edit({...bird,home:"las"},mode,index);
-        if(isWren(bird)||isSapsucker(bird)) return pay(bird,index);
+        const homes=knownHomes(bird);
+        if(homes && !homes.includes(bird.home)) return edit({...bird,home:homes[0]},mode,index);
+        if(knownHomes(bird)) return pay(bird,index);
         return commit(placeBird(s,bird,index));
       }
       commit({...s,birds:mode==="add"?[...s.birds,bird]:s.birds.map((x,i)=>i===mode?bird:x)});
@@ -157,7 +187,7 @@ export function companionView(standalone=false) {
     ok.disabled=full || (mode==="play" && !!extraHome(s) && b.home!==extraHome(s));
     page(title(inHand?"Karta w ręce":mode==="play"?"Zagraj ptaka":mode==="add"?"Uzupełnij planszę":"Popraw kartę"),input,
       ...(typeof mode==="number"?[note(B.HOMES[b.home].name)]:[line(...B.IDS.map(home=>button(B.HOMES[home].name,()=>update({home}),home===b.home?"on":""))),
-      note(inHand?"Wybierz domyślne siedlisko. Możesz je zmienić przy zagraniu.":full?"Siedlisko pełne":mode==="play"?"Pole "+(count+1)+" · koszt w jajach "+B.EGGS[count]+(B.EGGS[count] && !isWren(b) && !isSapsucker(b)?". Odejmij je na kartach po zagraniu.":""):"Dodajesz kartę na koniec rzędu.")]),
+      note(inHand?"Wybierz domyślne siedlisko. Możesz je zmienić przy zagraniu.":full?"Siedlisko pełne":mode==="play"?"Pole "+(count+1)+" · koszt w jajach "+B.EGGS[count]+(B.EGGS[count] && !knownHomes(b)?". Odejmij je na kartach po zagraniu.":""):"Dodajesz kartę na koniec rzędu.")]),
       counter("Pióra",b.points,points=>update({points}),99),
       line(...B.POWERS.map(p=>button(p.label,()=>update({power:p.id}),b.power===p.id?"on":""))),
       ...(mode==="play"||inHand?[]:[counter("Jaja",b.eggs,eggs=>update({eggs})),counter("Zapasy na karcie",b.food,food=>update({food})),counter("Wsunięte karty",b.tucked,tucked=>update({tucked}))]),
@@ -190,18 +220,15 @@ export function companionView(standalone=false) {
         h("div",{class:"food-choice"},keys.map(k=>button("＋ "+foods[k],()=>commit(collect(s,k))))));
     }
     if(s.spent) panel.append(note("Wydany nektar · "+B.IDS.map(k=>B.HOMES[k].name+" "+(s.spent?.[k]??0)).join(" · ")));
-    const indigo=s.birds.find(b=>isIndigo(b)&&b.home==="laka");
-    if(indigo && s.round===1 && s.left===3 && s.birds.length===2 && s.birds.some(givesNectar) && !s.picked?.length)
-      panel.append(button("Ustaw stan po zapłacie ze zrzutu · tylko 1 🐛",()=>commit({...s,nectar:0,supplies:{worm:1}})));
     return panel;
   }
   function handPanel(s:State) {
     const hand=s.hand??[];
-    const panel=h("section",null,line(h("strong",null,"Karty w ręce · "+hand.length),button("＋ Dodaj kartę",()=>edit(blank(),"hand"))));
+    const panel=h("section",null,line(h("strong",null,"Karty w ręce · "+hand.length),button("＋ Dodaj kartę",()=>chooseCard(s))));
     hand.forEach((b,i)=>{
       const change=()=>edit({...b},"hand",i);
       const label=b.name+" · "+b.points+" p. · "+powerName(b);
-      panel.append(s.phase==="turn"?line(button("Zagraj · "+label,()=>edit({...b},"play",i)),button("Edytuj",change)):button(label,change));
+      panel.append(s.phase==="turn"?line(button("Zagraj · "+label,()=>fromHand(s,b,i)),button("Edytuj",change)):button(label,change));
     });
     const missing=sample.filter(b=>![...s.birds,...hand].some(x=>cardKey(x.name)===cardKey(b.name) || isIndigo(x)&&isIndigo(b)));
     if(missing.length && s.round===1) {
@@ -295,7 +322,7 @@ export function companionView(standalone=false) {
         const b=s.birds[q.target];
         const payExtra=(card:Bird,i:number)=>{
           const bird={...card,home:b.home};
-          if(isWren(bird)||isSapsucker(bird)) pay(bird,i);
+          if(knownHomes(bird)) pay(bird,i);
           else edit(bird,"play",i);
         };
         parts.push(h("section",{class:"next-power "+b.power},
@@ -305,7 +332,7 @@ export function companionView(standalone=false) {
           s.queue[s.queue.indexOf(q)+1] ? note("Następnie · "+s.birds[s.queue[s.queue.indexOf(q)+1].target].name) : null,
           extraHome(s) ? h("div",null,
             ...(row(s,b.home).length>=5?[note("Siedlisko pełne")]:[
-              ...(s.hand??[]).flatMap((card,i)=>isSapsucker(card)&&b.home!=="las"?[]:[button("Drugi ptak · "+card.name,()=>payExtra(card,i),"on")]),
+              ...(s.hand??[]).flatMap((card,i)=>knownHomes(card)?.includes(b.home)===false?[]:[button("Drugi ptak · "+card.name,()=>payExtra(card,i),"on")]),
               ...(b.home==="las" && ![...s.hand??[],...s.birds].some(isSapsucker)?[button("Drugi ptak · "+sample[2].name,()=>pay(sample[2]),"on")]:[]),
               button("Inny ptak w tym siedlisku",()=>edit({...blank(),home:b.home},"play"))
             ]),button("Pomiń",()=>commit(resolve(s,false)))) :

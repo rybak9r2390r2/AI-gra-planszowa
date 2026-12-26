@@ -716,3 +716,10 @@ body:has(.lobby),body:has(.flow) { --bg:#101e22; --surface:#1b3035; --surface2:#
  .cp .habitat button:is(.las,.laka,.woda)::before {opacity:.18}
 }
 .cp .bird-grid .bird-tile b+span {grid-area:2/2/3/3}
+
+.cp .quick-birds {display:grid;gap:8px}
+.cp .quick-card {display:grid;grid-template-columns:46px minmax(0,1fr) 24px;align-items:center;text-align:left;gap:4px 10px}
+.cp .quick-card .cp-portrait {grid-row:1/3;width:46px}
+.cp .quick-card b {font:bold 1.07rem Georgia,serif}
+.cp .quick-card span {grid-column:2;font-weight:500;font-size:.86rem;color:#35584d}
+.cp .quick-card strong {grid-area:1/3/3/4;font-size:1.35rem}

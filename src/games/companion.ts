@@ -115,6 +115,24 @@ export function indigoFood(s:State,k:"worm"|"fruit"):State {
 
 export const isWren=(b:Bird)=>b.power==="white" && cardKey(b.name)==="strzyżyk śpiewny";
 export const isSapsucker=(b:Bird)=>cardKey(b.name)==="oskomik czerwonogardły";
+export function knownHomes(b:Bird):Home[]|undefined {
+  if(isSapsucker(b)||givesNectar(b)) return ["las"];
+  if(isWren(b)||isIndigo(b)) return ["las","laka"];
+}
+function foodKey(food:Food[]) { return [...food].sort().join(","); }
+// Direct payment and nectar substitutions. Other exchanges stay manual.
+export function payments(s:State,b:Bird):Food[][] {
+  const cost:(Food|"any")[]=isWren(b)?["worm"]:isSapsucker(b)?["fruit","worm"]:
+    isIndigo(b)?["fruit","worm","grain"]:givesNectar(b)?["nectar","worm","any"]:[];
+  if(!cost.length) return [];
+  let plans:Food[][]=[[]];
+  for(const item of cost){
+    const choices:Food[]=item==="any"?Object.keys(foods) as Food[]:item==="nectar"?[item]:[item,"nectar"];
+    plans=plans.flatMap(plan=>choices.filter(k=>(s.ocean||k!=="nectar") &&
+      amount(s,k)>plan.filter(x=>x===k).length).map(k=>[...plan,k]));
+  }
+  return [...new Map(plans.map(plan=>[foodKey(plan),plan])).values()];
+}
 export function extraHome(s:State) {
   const q=s.queue.find(x=>x.status==="pending");
   if(s.phase==="action" && q && isWren(s.birds[q.target])) return s.birds[q.target].home;
@@ -122,10 +140,12 @@ export function extraHome(s:State) {
 export function placeBird(s:State,b:Bird,index?:number,payment?:{food:Food[],eggs:number[]}):State {
   const extra=extraHome(s);
   if(extra!==undefined && extra!==b.home) throw Error("Wybierz to samo siedlisko");
-  if(isSapsucker(b) && b.home!=="las") throw Error("Oskomik wymaga lasu");
+  const homes=knownHomes(b);
+  if(homes && !homes.includes(b.home)) throw Error("Sprawdź siedlisko");
   if(index!==undefined && !s.hand?.[index]) throw Error("Brak karty");
   let next=index===undefined?s:{...s,hand:s.hand!.filter((_,i)=>i!==index)};
   if(payment) {
+    if(homes && !payments(s,b).some(plan=>foodKey(plan)===foodKey(payment.food))) throw Error("Sprawdź koszt jedzenia");
     if(payment.eggs.length!==B.EGGS[row(s,b.home).length]) throw Error("Sprawdź koszt w jajach");
     for(const i of payment.eggs){
       if(!next.birds[i]?.eggs) throw Error("Brak jaja");
