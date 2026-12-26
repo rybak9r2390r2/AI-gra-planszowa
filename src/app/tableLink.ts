@@ -23,7 +23,7 @@ export function publicBoard(spec:GuideSpec,s:G.GuideState):PublicBoard {
     step:step?.title??"Koniec gry",now,left:now===null?null:c.left,note:spec.team.note,
     players:s.players.map((name,p)=>({name,points:spec.team!.points(c,p),
       rows:spec.team!.board(c,p).map(({label,sub,tone,icon,slots})=>({label,sub,tone,icon,
-        slots:(p===now && activeTone && tone===activeTone ? step?.row : slots)?.map(({kind,icon,label,extra,power,order,name})=>({kind,icon,label,extra,power,order,name}))
+        slots:(p===now && activeTone && tone===activeTone ? step?.row : slots)?.map(({kind,icon,label,extra,power,order,name,bonus})=>({kind,icon,label,extra,power,order,name,bonus}))
       }))
     }))
   };

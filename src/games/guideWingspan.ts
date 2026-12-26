@@ -52,14 +52,36 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 // ---------- ptaki na planszach ----------
 
-interface Bird { name?:string; home: Home; at: number; points: number; power: Power }
+interface Bird { eggs:number; cached_food:number; tucked_cards:number; name?:string; home: Home; at: number; points: number; power: Power }
 const cell = (p: number, home: Home, at: number) => `b_${p}_${home}_${at}`;
 /** Ptak w jednej liczbie: numer karty × 100 + pióra × 10 + kolor mocy. 0 = puste pole. */
 const encode = (points: number, power: number) => points * 10 + power + 1;
 const codes = (c: GuideCtx, p: number, home: Home) => EGGS.map((_, i) => c.v(cell(p, home, i))).filter(Boolean);
 const count = (c: GuideCtx, home: Home, p = c.player) => codes(c, p, home).length;
-const birdsIn = (c: GuideCtx, p: number, home: Home): Bird[] => codes(c, p, home).map((v, at) => ({ home, at, name:sample[Math.floor(v/100)-1]?.name, points: Math.floor(v%100 / 10), power: POWERS[(v % 10) - 1].id }));
+export const markers=["eggs","cached_food","tucked_cards"] as const;
+type Marker=typeof markers[number];
+const markerKey=(p:number,h:Home,i:number,k:Marker)=>cell(p,h,i)+"_"+k;
+function copyMarkers(c:GuideCtx,p:number,home:Home,i:number,to:Home,j:number){
+  return Object.fromEntries(markers.map(k=>[markerKey(p,to,j,k),c.v(markerKey(p,home,i,k))]));
+}
+const birdsIn = (c: GuideCtx, p: number, home: Home): Bird[] => codes(c, p, home).map((v, at) => ({ home, at, eggs:c.v(markerKey(p,home,at,"eggs")),cached_food:c.v(markerKey(p,home,at,"cached_food")),tucked_cards:c.v(markerKey(p,home,at,"tucked_cards")),name:sample[Math.floor(v/100)-1]?.name, points: Math.floor(v%100 / 10), power: POWERS[(v % 10) - 1].id }));
 const birdsOf = (c: GuideCtx, p: number): Bird[] => IDS.flatMap((home) => birdsIn(c, p, home));
+export function cardCounters(c:GuideCtx,p=c.player){
+  return birdsOf(c,p).map(b=>{
+    const id=Math.floor(c.v(cell(p,b.home,b.at))/100);
+    const capacity=[Infinity,3,5,3,2][id]??Infinity;
+    const label=b.name??HOMES[b.home].name+" · pole "+(b.at+1);
+    function change(k:Marker,value:number){
+      if(!Number.isSafeInteger(value)||value<0||(k==="eggs"&&value>capacity))throw Error("Sprawdź liczbę znaczników");
+      return {[markerKey(p,b.home,b.at,k)]:value};
+    }
+    return {...b,label,capacity,change};
+  });
+}
+function markerTotals(c:GuideCtx,p:number){
+  const birds=birdsOf(c,p);
+  return Object.fromEntries(markers.map(k=>[k,sum(birds.map(b=>b[k]))]).filter(([,n])=>n));
+}
 const store = (p: number, home: Home, list: number[]) => Object.fromEntries(EGGS.map((_, i) => [cell(p, home, i), list[i] ?? 0]));
 const goals = (c: GuideCtx, p: number) => ROUNDS.map((_, r) => c.v(`cel_${p}_${r}`));
 
@@ -85,6 +107,7 @@ const birdSlot = (b: Bird, p: number, from: number): GuideSlot => ({
   kind: "bird",
   icon: "bird",
   label: String(b.points),
+  bonus:b.eggs+b.cached_food+b.tucked_cards || undefined,
   power: b.power,
   name: b.name ?? `Ptak na polu ${b.at + 1}`,
   tap: { label: "Popraw ptaka", go: "fix", set: { fix_p: p, fix_h: IDS.indexOf(b.home), fix_i: b.at, fix_from: from } },
@@ -198,7 +221,7 @@ export const wingspanGuide: GuideSpec = {
         ["Zagraj ptaka","Zdobądź jedzenie","Złóż jaja","Dobierz karty"].map((label,action)=>({
           label,icon:action?HOMES[IDS[action-1]].icon:"h_wing",go:"simple",set:{action}
         }))};
-      const homes = IDS.map((x): GuideOption => ({ label: HOMES[x].name, sub: gainShort(c, x), go: x, icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, c.player), set: { pole: count(c, x) } }));
+      const homes = IDS.map((x): GuideOption => ({ label: HOMES[x].name, sub: gainShort(c, x), go: x, icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, c.player), set: { pole: count(c, x), ...(x==="laka"?{laid:0}:{}) } }));
       return {
         stage: "turn",
         icon: "bird",
@@ -281,6 +304,9 @@ export const wingspanGuide: GuideSpec = {
       if (!bird) return back;
       const list = codes(c, p, home);
       const rest = store(p, home, list.filter((_, k) => k !== i));
+      for(let j=i;j<list.length;j++){
+        Object.assign(rest,copyMarkers(c,p,home,j+1,home,j));
+      }
       return {
         stage: "act",
         icon: "bird",
@@ -288,7 +314,7 @@ export const wingspanGuide: GuideSpec = {
         lines: [`Pole ${i + 1}, pióra: ${bird.points}, moc: ${POWERS.find((x) => x.id === bird.power)!.label.toLowerCase()}.`],
         options: [
           { label: "Zostaw", go: back, icon: "bird" },
-          ...IDS.filter((x) => x !== home && count(c, x, p) < EGGS.length).map((x) => ({ label: `Przenieś ${x === "las" ? "do Lasu" : x === "laka" ? "na Łąkę" : "na Mokradła"}`, go: back, icon: HOMES[x].icon, set: { ...rest, [cell(p, x, count(c, x, p))]: list[i] } })),
+          ...IDS.filter((x) => x !== home && count(c, x, p) < EGGS.length).map((x) => ({ label: `Przenieś ${x === "las" ? "do Lasu" : x === "laka" ? "na Łąkę" : "na Mokradła"}`, go: back, icon: HOMES[x].icon, set: { ...rest, ...copyMarkers(c,p,home,i,x,count(c,x,p)), [cell(p, x, count(c, x, p))]: list[i] } })),
           { label: "Zdejmij z planszy", go: back, icon: "cards", set: rest },
         ],
       };
@@ -339,9 +365,9 @@ export const wingspanGuide: GuideSpec = {
     },
   },
   team: {
-    points: (c, p) => sum(birdsOf(c, p).map((b) => b.points)) + sum(goals(c, p)),
+    points: (c, p) => sum(birdsOf(c, p).map((b) => b.points+b.eggs+b.cached_food+b.tucked_cards)) + sum(goals(c, p)),
     board: (c, p) => IDS.map((x) => ({ label: HOMES[x].name, sub: gainShort(c, x, p), icon: HOMES[x].icon, tone: x, slots: rowOf(c, x, p) })),
-    note: "Punkty z ptaków i celów. Jaja, karty bonusowe i resztę policzymy na końcu.",
+    note: "Punkty za ptaki, cele, jaja, zapasy i wsunięte karty. Bonusy rozliczymy na końcu.",
   },
   rules: [
     { title: "Kolory mocy", icon: "bolt", lines: ["Biała: raz, gdy zagrywasz ptaka.", "Brązowa: za każdym razem, gdy wybierasz to siedlisko. Od prawej do lewej.", "Różowa: raz między Twoimi turami, gdy ktoś inny zrobi to, co na karcie.", "Turkusowa: na koniec każdej rundy.", "Żółta: na koniec gry."] },
@@ -356,11 +382,11 @@ export const wingspanGuide: GuideSpec = {
     game: () => "wingspan-base",
     fill: (c) => ({
       patches: oceania(c) ? ["wingspan-exp-oceania"] : [],
-      inputs: c.names.map((_, p) => ({ birds: birdsOf(c, p).map((b) => b.points), round_goals: goals(c, p) })),
+      inputs: c.names.map((_, p) => ({ birds: birdsOf(c, p).map((b) => b.points), round_goals: goals(c, p), ...markerTotals(c,p) })),
     }),
     title: "Policzcie resztę punktów",
     score: (c) => ["Karty bonusowe.", "Jaja, jedzenie na kartach i karty wsunięte pod ptaki.", ...(oceania(c) ? ["Nektar przy każdym siedlisku."] : [])],
-    note: () => "Punkty za ptaki i cele rund są już wpisane.",
+    note: () => "Punkty za ptaki, cele i zapisane znaczniki są już wpisane. Sprawdź je z planszą.",
   },
 };
 

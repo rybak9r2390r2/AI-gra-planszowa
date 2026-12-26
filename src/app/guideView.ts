@@ -1,6 +1,6 @@
 import {sample} from "../games/birdCards.ts";
 import {portrait} from "./companionView.ts";
-import {tableTools} from "./tableTools.ts";
+import {tableTools,markerEditor,payEggs} from "./tableTools.ts";
 import { publicBoard, isPilot, pilotStatus, publish, type PublicBoard } from "./tableLink.ts";
 // Ekran Przewodnika (#/guide/<gra>): obrazek gry, jeden krok na karcie, odpowiedzi pod kciukiem.
 import type { GuideOption, GuideSlot, GuideSpec, GuideStep } from "../games/guideTypes.ts";
@@ -166,7 +166,7 @@ function slotsRow(slots: GuideSlot[], go: Go): HTMLElement {
     { class: "g-slots", style: `--n:${slots.length}` },
     slots.map((x, i) => {
       const known=x.kind==="bird"?sample.find(b=>b.name===x.name):undefined;
-      const body = [known?portrait(known):icon(x.icon), h("b", null, x.label), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
+      const body = [known?portrait(known):icon(x.icon), h("b", {class:x.bonus?"slot-total":""}, x.label,x.bonus?" +"+x.bonus:null), x.extra ? h("i", null, "+") : null, x.order ? h("em", null, x.order) : null];
       const attrs = { class: `g-slot ${x.kind} ${x.power ? `pow-${x.power}` : ""}`, "data-slot": i };
       return x.tap ? h("button", { ...attrs, type: "button", "aria-label": `${x.name}. ${x.tap.label}`, onclick: () => go(x.tap!) }, body) : h("span", { ...attrs, "aria-hidden": "true" }, body);
     }),
@@ -281,7 +281,12 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
     step.stage && !everyone && s.players.length > 1 ? avatar(s.players[player], player) : null,
     h("div", null, h("b", null, setup ? "Przygotowanie" : spec.simultaneous ? `Runda ${s.pos.turn + 1} z ${spec.simultaneous}` : everyone ? "Wszyscy razem" : s.players.length > 1 ? s.players[player] : `Tura ${s.pos.turn + 1}`), h("span", null, setup ? `Krok ${setup.at} z ${setup.of}` : cubes && !everyone ? `Runda ${c.round + 1} z ${cubes.length} · zostało: ${c.left}` : spec.stages[stage].label)),
   );
-  const run: Go = (o) => app.setGuide(G.advance(spec, s, o));
+  const commit:Go=o=>app.setGuide(G.advance(spec,s,o));
+  const run:Go=o=>{
+    if(spec.id==="wingspan" && ["place","power"].includes(s.pos.step) && ["next","white"].includes(o.go)){
+      payEggs(c,o,commit);
+    } else commit(o);
+  };
   const assist=!!spec.team && !s.pos.vars.basic && !setup;
   const remote=!!(assist && (isPilot() || (tv && !tv.closed)));
   const panels = step.options.some((o) => o.tone);
@@ -300,6 +305,7 @@ function stepView(app: App, spec: GuideSpec, s: GuideState): HTMLElement {
         panels
           ? h("section", { class: "g-ask", "data-testid": "guide-step", "data-step": s.pos.step }, h("h2", null, step.title), step.note ? h("p", null, step.note) : null, h("div", { class: "g-panels" }, step.options.map((o) => panel(remote?{...o,slots:undefined}:o, run))))
           : stepCard(step, s.pos.step, run),
+        assist && spec.id==="wingspan" && s.pos.step==="fix" ? markerEditor(c,run) : null,
         assist && spec.id==="wingspan" && ["turn","las","laka","woda","place"].includes(s.pos.step) ? tableTools(c,s.pos.step,run) : null,
         step.rules ? h("div", { class: "g-topics" }, G.rulesFor(spec, s).map((r) => h("button", { type: "button", "data-topic": r.title, onclick: () => app.guideSheet(r.title) }, icon(r.icon), r.title))) : null,
         remote && s.pos.step===spec.turnStart ? h("details",{class:"pilot-boards"},

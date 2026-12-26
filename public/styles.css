@@ -388,6 +388,11 @@ span.g-slot { pointer-events: none; } button.g-slot { cursor: pointer; }
 .mode-select [data-testid=lesson-start] b {color:#185645}
 .g-slot .cp-portrait {width:min(100%,32px);line-height:0;margin:auto}
 .g-slot .cp-portrait svg {width:100%;max-height:30px}
+.marker-editor {margin-top:12px;padding:8px 14px;border-radius:18px;background:#fff9ed;color:#153a37;text-align:left}
+.marker-editor .food-line .btn {background:#205649;color:white;border:0}
+.marker-editor .food-line .btn:disabled {background:#dfebe4;color:#596a63}
+.card-picker .food-line span {overflow-wrap:anywhere;line-height:1.2}
+.g-slot .slot-total {font-size:.8rem;white-space:nowrap;letter-spacing:-.03em}
 .table-tools {display:grid;gap:8px;margin-top:12px}
 .table-tools .btn {min-height:46px;color:#143a39;background:#fff9ed;font-weight:700}
 .table-tools .btn.accent {background:#ffcf77}

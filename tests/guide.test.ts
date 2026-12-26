@@ -1,3 +1,4 @@
+import {cardCounters} from "../src/games/guideWingspan.ts";
 import {pantryFor,tableCards} from "../src/games/tableCards.ts";
 import {publicBoard} from "../src/app/tableLink.ts";
 // Przewodnik: spójność danych gier (losowe partie) i logika tur.
@@ -476,4 +477,37 @@ it("Asystent · dwa ptaki w jednej turze, prywatne zapasy, płatność i cofanie
   assert.equal(tv.players[0].rows[0].slots![1].name,bird.bird.name);
   assert.doesNotMatch(JSON.stringify(tv),/food_|spent_|supplies/);
   assert.deepEqual(G.back(W,next).pos,second.pos);
+});
+
+it("Znaczniki podążają za ptakiem, nie za numerem pola, i trafiają do arkusza",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],2,true);
+  Object.assign(s.pos.vars,{b_0_las_0:312,b_0_las_1:21,b_0_las_0_eggs:2,b_0_las_0_cached_food:1,b_0_las_1_tucked_cards:4});
+  const tap=(st:GuideState,r:number)=>G.advance(W,st,W.team!.board(G.context(W,st),0)[r].slots![0].tap!);
+  const a=tap(s,0);
+  const t=G.advance(W,a,G.currentStep(W,a).options.find(o=>o.label.includes("Łąkę"))!);
+  const board=publicBoard(W,t);
+  assert.equal(board.players[0].points,10);
+  assert.equal(board.players[1].points,0);
+  assert.equal(board.players[0].rows[0].slots![0].bonus,4);
+  assert.equal(board.players[0].rows[1].slots![0].bonus,3);
+  assert.equal(t.pos.vars.b_0_las_1_tucked_cards,0);
+  assert.ok(W.end.kind==="score");
+  const fill=W.end.fill!(G.context(W,t));
+  assert.deepEqual(fill.inputs[0],{birds:[2,1],round_goals:[0,0,0,0],eggs:2,cached_food:1,tucked_cards:4});
+  const remove=tap(t,1);
+  const next=G.advance(W,remove,G.currentStep(W,remove).options.at(-1)!);
+  assert.equal(publicBoard(W,next).players[0].points,6);
+  assert.equal(publicBoard(W,G.back(W,next)).players[0].points,10);
+});
+
+it("Łąka zaczyna z nowym limitem, a gniazda znanych ptaków mają własne pojemności",()=>{
+  const s=G.startGuide(W,["Ola","Jan"],2,true);
+  Object.assign(s.pos.vars,{b_0_las_0:413,b_0_laka_0:151,laid:2});
+  const t=walk(W,s,"laka");
+  assert.equal(t.pos.vars.laid,0);
+  const [a,b]=cardCounters(G.context(W,t));
+  assert.equal(a.capacity,2);
+  assert.throws(()=>a.change("eggs",3));
+  assert.throws(()=>b.change("cached_food",-1));
+  assert.deepEqual(b.change("eggs",3),{b_0_laka_0_eggs:3});
 });

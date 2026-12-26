@@ -44,6 +44,7 @@ export interface GuideSlot {
   power?: string;
   /** Która z kolei działa ta moc. */
   order?: number;
+  bonus?: number;
   name: string;
   tap?: GuideOption;
 }

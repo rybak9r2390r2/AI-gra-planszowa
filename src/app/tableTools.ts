@@ -2,7 +2,7 @@ import {h} from "./dom.ts";
 import {portrait} from "./companionView.ts";
 import {foods,powerHint} from "../games/companion.ts";
 import {pantryFor,tableCards} from "../games/tableCards.ts";
-import {companionBoard as B} from "../games/guideWingspan.ts";
+import {cardCounters,markers,companionBoard as B} from "../games/guideWingspan.ts";
 import type {GuideCtx,GuideOption} from "../games/guideTypes.ts";
 
 export function tableTools(c:GuideCtx,step:string,go:(o:GuideOption)=>void){
@@ -62,6 +62,94 @@ export function tableTools(c:GuideCtx,step:string,go:(o:GuideOption)=>void){
   }
   const summary=keys.filter(k=>stock[k]).map(k=>foods[k].split(" ")[0]+" "+stock[k]).join("  ");
   return h("div",{class:"table-tools"},
+    step==="laka" && cardCounters(c).length?action("🥚 Rozłóż jaja",()=>layEggs(c,go),"accent"):null,
     cards.length?action("Wybierz znanego ptaka",choose,"accent"):null,
     action(summary?"Jedzenie · "+summary:"＋ Zapisz jedzenie",edit));
+}
+
+type Go=(option:GuideOption)=>void;
+const labels={eggs:"Jaja",cached_food:"Zapasy",tucked_cards:"Wsunięte karty"};
+function counter(label:string,n:number,max:number,change:(n:number)=>void){
+  const value=h("b",null,n);
+  const adjust=(by:number)=>{
+    n+=by;
+    value.textContent=String(n);
+    minus.disabled=n<=0;
+    plus.disabled=n>=max;
+    change(n);
+  };
+  const button=(by:number)=>h("button",{type:"button",class:"btn","aria-label":(by>0?"Więcej · ":"Mniej · ")+label,onclick:()=>adjust(by)},by>0?"+":"−");
+  const minus=button(-1),plus=button(1);
+  minus.disabled=!n;
+  plus.disabled=n>=max;
+  return h("div",{class:"food-line"},h("span",null,label),minus,value,plus);
+}
+export function markerEditor(c:GuideCtx,go:Go){
+  const b=cardCounters(c,c.v("fix_p")).find(x=>x.home===B.IDS[c.v("fix_h")]&&x.at===c.v("fix_i"));
+  if(!b)return null;
+  return h("section",{class:"marker-editor card-picker"},
+    markers.map(k=>counter(labels[k]+(k==="eggs"&&Number.isFinite(b.capacity)?" / "+b.capacity:""),b[k],k==="eggs"?b.capacity:Infinity,
+      n=>go({label:labels[k],go:"fix",set:b.change(k,n)}))));
+}
+
+function eggDialog(title:string){
+  const box=h("dialog",{class:"mode-dialog card-picker","aria-label":title},h("h2",null,title));
+  box.onclose=()=>box.remove();
+  document.body.append(box);
+  return box;
+}
+function eggButton(label:string,run:()=>void,accent=false){
+  return h("button",{type:"button",class:"btn wide"+(accent?" accent":""),onclick:run},label);
+}
+function layEggs(c:GuideCtx,go:Go){
+  const box=eggDialog("Jaja na ptakach");
+  const cards=cardCounters(c);
+  const draft=cards.map(b=>b.eggs);
+  const base=(c.choice===2?B.OCEANIA:B.BASE).laka[c.v("pole")].gain;
+  const delta=h("p",{"aria-live":"polite"});
+  let gain=0;
+  const refresh=()=>{
+    gain=draft.reduce((a,x,j)=>a+x-cards[j].eggs,0);
+    const total=c.v("laid")+gain;
+    delta.textContent="Jaja z pola · "+Math.min(base,Math.max(0,total))+" / "+base+(total>base?" · Dodatkowe jaja · "+(total-base)+". Sprawdź wymianę lub moc.":total<0?" · Korekta wcześniejszych jaj":"");
+  };
+  refresh();
+  box.append(delta,...cards.map((b,i)=>counter(b.label+(Number.isFinite(b.capacity)?" / "+b.capacity:""),b.eggs,b.capacity,n=>{
+    draft[i]=n;
+    refresh();
+  })),eggButton("Zapisz jaja",()=>{
+    box.close();
+    go({label:"Zapisz jaja",go:"laka",set:Object.assign({laid:Math.max(0,c.v("laid")+gain)},...cards.map((b,i)=>b.change("eggs",draft[i])))});
+  },true),eggButton("Anuluj",()=>box.close()));
+  box.showModal();
+}
+
+export function payEggs(c:GuideCtx,o:GuideOption,commit:Go){
+  const cards=cardCounters(c);
+  const cost=B.EGGS[cards.filter(x=>x.home===B.IDS[c.v("home")]).length];
+  const available=cards.filter(b=>b.eggs>0);
+  if(!cost||!available.length)return commit(o);
+  const box=eggDialog("Wydaj jaja");
+  const remaining=available.map(b=>b.eggs);
+  const finish=()=>{
+    const set=Object.assign({},o.set,...available.map((b,i)=>b.change("eggs",remaining[i])));
+    box.close();
+    commit({...o,set});
+  };
+  const draw=(left:number)=>{
+    box.replaceChildren(h("h2",null,"Wydaj jaja · "+left),
+      h("p",null,"Wybierz kartę, z której zdejmujesz jajo. Płatność i zagranie zapiszą się razem."));
+    available.forEach((b,i)=>{
+      if(remaining[i])box.append(eggButton(b.label+" · 🥚 "+remaining[i],()=>{
+        remaining[i]--;
+        if(left===1)finish();
+        else draw(left-1);
+      },true));
+    });
+    if(!remaining.some(Boolean))box.append(eggButton("Pozostałe jajo zdejmę ręcznie",finish,true));
+    box.append(eggButton("Rozliczę wszystkie jaja ręcznie",()=>{box.close();commit(o);}),
+      eggButton("Anuluj zagranie",()=>box.close()));
+  };
+  draw(cost);
+  box.showModal();
 }
